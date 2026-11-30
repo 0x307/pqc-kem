@@ -631,7 +631,7 @@ Produced by [`HybridKemKeypair::public_key`](src/fips203/hybrid.rs). Distributed
   `"0.3"`). It implements the FIPS 203 algorithm but, like this crate, is **not itself
   CMVP-validated**.
 - **X25519 comes from [`x25519-dalek`](https://crates.io/crates/x25519-dalek), version
-  `2.0.1`.**
+  `3.0.0`** (on `curve25519-dalek` 5.1.0, the first release past RUSTSEC-2026-0620).
 - **Constant-time behavior is delegated entirely to those two upstream crates.** This crate's
   own code performs no secret-dependent branching or comparison (`SharedSecret` deliberately
   has no `PartialEq`) and contains zero `unsafe` (`#![forbid(unsafe_code)]` — see
@@ -644,7 +644,7 @@ Produced by [`HybridKemKeypair::public_key`](src/fips203/hybrid.rs). Distributed
   | Crate | Version | Role |
   |---|---|---|
   | `ml-kem` | 0.3.2 | ML-KEM-512/768/1024 (FIPS 203) |
-  | `x25519-dalek` | 2.0.1 | X25519 (hybrid construction) |
+  | `x25519-dalek` | 3.0.0 | X25519 (hybrid construction) |
   | `hkdf` | 0.12.4 | HKDF-SHA256 (hybrid combiner) |
   | `sha2` | 0.10.9 | SHA-256 (used by `hkdf`) |
   | `zeroize` | 1.9.0 | Secret-material zeroization |

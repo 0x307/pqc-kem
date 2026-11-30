@@ -72,7 +72,7 @@ ml-kem = { version = "0.3", default-features = false, features = ["alloc", "zero
 # carried no `Drop` impl and were never zeroized on drop. `default-features
 # = false` is preserved — `zeroize` is additive, not a default-feature
 # dependency, and stays `no_std`-compatible (it does not require `alloc`).
-x25519-dalek = { version = "2", default-features = false, features = ["static_secrets", "zeroize"] }
+x25519-dalek = { version = "3", default-features = false, features = ["static_secrets", "zeroize"] }
 
 # KDF — HKDF-SHA256 for hybrid shared secret derivation (pure Rust, no_std)
 hkdf = { version = "0.12", default-features = false }
@@ -211,7 +211,7 @@ hex-literal = "0.4"
 # provenance" and tests/vectors/README.md. Same versions/feature sets as the
 # equivalent normal dependencies above; adding them here too is additive
 # (cargo unifies the feature sets for the same package/target).
-x25519-dalek = { version = "2", default-features = false, features = ["static_secrets"] }
+x25519-dalek = { version = "3", default-features = false, features = ["static_secrets"] }
 ml-kem = { version = "0.3", default-features = false, features = ["alloc"] }
 hkdf = { version = "0.12", default-features = false }
 sha2 = { version = "0.10", default-features = false }

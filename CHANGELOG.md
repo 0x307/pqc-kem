@@ -7,6 +7,29 @@ adheres to the breaking-change and deprecation rules in
 [`STABILITY.md`](./STABILITY.md) rather than strict SemVer prior to `1.0.0` — see that
 document for what counts as breaking inside `0.x`.
 
+## [Unreleased]
+
+### Security
+
+- **`cargo deny` is green again: `x25519-dalek` 2.0.1 to 3.0.0, `curve25519-dalek` to 5.1.0.**
+  RUSTSEC-2026-0620 (a scalar-multiplication bug in `curve25519-dalek`'s AVX-512 backend, fixed
+  in 5.1.0) was reported twice on `main`: once for `curve25519-dalek` 4.1.3, which this crate
+  reached through `x25519-dalek` 2.0.1, and once for 5.0.0, reached through the dev-only
+  `x-wing` interop test. This crate's `x25519-dalek` requirement is now `3`, so both paths
+  resolve to 5.1.0. The advisory affects only an opt-in AVX-512 backend, and x-only
+  multiplication, which is all X25519 uses, was never affected; the bump is for a clean
+  advisory scan. `deny.toml`'s `ignore` list stays empty. The lockfiles in `pqc-kem-wasm/` and
+  `tests/downstream-consumer-fixture/` move with it.
+
+### Changed
+
+- **No change to any output.** `x25519-dalek` 3 draws from a `rand_core` 0.10 RNG, which this
+  crate's `rand_core` 0.6 `RngCore` is not, so hybrid v1's key generation and encapsulation now
+  fill the 32 secret bytes themselves (exactly what `random_from_rng` did in 2.x) and build the
+  secret from them. For a given RNG stream the keys, ciphertexts and shared secrets are
+  byte-identical to 0.3.2, checked by a seeded before-and-after comparison on top of the frozen
+  RFC 7748, hybrid v1 and X-Wing vectors. The buffer is zeroized.
+
 ## [0.3.2] - 2026-11-16
 
 A patch release. No API break, and no change to the bytes of any valid exchange: every frozen

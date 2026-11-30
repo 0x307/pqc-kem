@@ -206,8 +206,8 @@ direction is checked too (this crate encapsulates, `x-wing` decapsulates),
 and both derive the same public key from one seed. Control: flipping one
 byte of `x-wing`'s ciphertext (in the ML-KEM part or in `ct_X`) makes the
 two secrets differ. What this does and doesn't cover: `x-wing` has its own
-key expansion, combiner, byte layout and X25519 (`x25519-dalek` 3, against
-this crate's 2), but its ML-KEM-768 half is the same RustCrypto `ml-kem`
+key expansion, combiner, byte layout and X25519 (its own X25519 code path,
+`x25519-dalek` 3 like this crate), but its ML-KEM-768 half is the same RustCrypto `ml-kem`
 crate this crate uses, so ML-KEM itself is cross-checked by the NIST ACVP
 vectors above, not by this test.
 

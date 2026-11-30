@@ -33,10 +33,27 @@ use ml_kem::{
 };
 use rand_core::{CryptoRng, RngCore};
 use sha2::Sha256;
-use x25519_dalek::{EphemeralSecret, PublicKey as X25519PublicKey, StaticSecret};
+use x25519_dalek::{PublicKey as X25519PublicKey, StaticSecret};
 
 use crate::error::{KemError, KemResult};
 use crate::types::{HybridKemCiphertext, HybridPublicKey, KemAlgorithm, KemSecretKey, SharedSecret};
+
+/// Draw a 32-byte X25519 secret from this crate's `rand_core` 0.6 RNG.
+///
+/// `x25519-dalek` 3 takes a `rand_core` 0.10 RNG in `random_from_rng`, which
+/// this crate's RNG parameter is not. The 2.x implementation of
+/// `random_from_rng` was exactly "fill 32 bytes", so doing that here keeps
+/// the output for a given RNG stream identical across the dependency bump.
+/// The buffer is zeroized once the secret has taken its own copy.
+fn random_x25519_bytes<R: CryptoRng + RngCore>(rng: &mut R) -> zeroize::Zeroizing<[u8; 32]> {
+    let mut bytes = zeroize::Zeroizing::new([0u8; 32]);
+    rng.fill_bytes(&mut *bytes);
+    bytes
+}
+
+fn random_static_secret<R: CryptoRng + RngCore>(rng: &mut R) -> StaticSecret {
+    StaticSecret::from(*random_x25519_bytes(rng))
+}
 
 /// HKDF info string for the hybrid KEM construction.
 const HYBRID_KEM_INFO: &[u8] = b"pqc-kem-hybrid-v1";
@@ -96,7 +113,7 @@ impl HybridKemKeypair {
     /// Generate a new hybrid keypair using the provided RNG.
     pub fn generate<R: CryptoRng + RngCore>(rng: &mut R) -> KemResult<Self> {
         // Generate X25519 keypair
-        let x25519_secret = StaticSecret::random_from_rng(&mut *rng);
+        let x25519_secret = random_static_secret(rng);
         let x25519_public = X25519PublicKey::from(&x25519_secret);
 
         // Generate ML-KEM-768 keypair via seed
@@ -146,7 +163,7 @@ impl HybridKemKeypair {
         recipient_mlkem_pub: &[u8],
     ) -> KemResult<(HybridKemCiphertext, SharedSecret)> {
         // ── Step 1: X25519 ephemeral key exchange ─────────────────────────────
-        let ephemeral_secret = EphemeralSecret::random_from_rng(&mut *rng);
+        let ephemeral_secret = random_static_secret(rng);
         let ephemeral_public = X25519PublicKey::from(&ephemeral_secret);
 
         let recipient_x25519 = X25519PublicKey::from(*recipient_x25519_pub);
