@@ -51,6 +51,11 @@ document for what counts as breaking inside `0.x`.
 
 ### Changed
 
+- **Docs.** The README's sealed-boxes section covers X-Wing and `seal_with_key` (with an example),
+  its dependency table now lists `x25519-dalek` 3.0.0 and says what `chacha20poly1305` is for,
+  `SECURITY.md` records RUSTSEC-2026-0620, and the `aead_wrap` module docs and feature comments
+  describe the new functions.
+
 - **No change to any output.** `x25519-dalek` 3 draws from a `rand_core` 0.10 RNG, which this
   crate's `rand_core` 0.6 `RngCore` is not, so hybrid v1's key generation and encapsulation now
   fill the 32 secret bytes themselves (exactly what `random_from_rng` did in 2.x) and build the

@@ -13,7 +13,7 @@
 //! ```
 //!
 //! `kem_algorithm` is the KEM's stable name (`"ML-KEM-768"`,
-//! `"X25519+ML-KEM-768"`), and `context` is chosen by the caller to separate
+//! `"X25519+ML-KEM-768"`, `"X-Wing"`), and `context` is chosen by the caller to separate
 //! protocols from one another, e.g. `b"my-protocol-v1"`. The algorithm name
 //! comes from a fixed set containing no NUL byte, so the encoding parses one
 //! way only: a context can never be confused with a different algorithm.
@@ -53,6 +53,8 @@
 //!   nonce, wrong context, wrong `aad`. ML-KEM's implicit rejection turns a
 //!   bad KEM ciphertext into a wrong key rather than an error, and reporting
 //!   it the same way as a bad tag keeps the two indistinguishable.
+//!   [`open_with_key`](crate::aead_wrap::open_with_key) does the same in one step: its only
+//!   structural check is a 40-byte minimum, and that returns the same error too.
 //! - **No plaintext left behind.** Opened plaintext comes back as
 //!   [`Zeroizing`](zeroize::Zeroizing); working buffers are zeroized; [`AeadKey`](crate::aead_wrap::AeadKey) zeroizes on drop.
 //!
@@ -61,7 +63,9 @@
 //! A [`SealedBox`](crate::aead_wrap::SealedBox) is a five-field JSON object
 //! and carries **no format or version tag**; the construction version lives
 //! only in the HKDF label [`AEAD_WRAP_INFO_V1`](crate::aead_wrap::AEAD_WRAP_INFO_V1).
-//! See `docs/aead-wrap-format.md`.
+//! The output of [`seal_with_key`](crate::aead_wrap::seal_with_key) is not a box at all: it is
+//! `nonce ‖ ciphertext ‖ tag` with no header of any kind. See
+//! `docs/aead-wrap-format.md`, which also lists the checked-in test vectors.
 //!
 //! Not for identity or wallet secrets: this seals data *to* a KEM public key.
 //! Anything whose security depends on purpose-separated keys belongs in a

@@ -173,7 +173,9 @@ hqc = ["dep:oqs"]
 kat = []
 
 # aead-wrap: KEM shared secret -> HKDF-SHA256 -> XChaCha20-Poly1305 or
-# ChaCha20-Poly1305, as seal/open functions and a public derive_aead_key.
+# ChaCha20-Poly1305, as seal/open functions (ML-KEM-768, hybrid v1, X-Wing) and a
+# public derive_aead_key, plus seal_with_key/open_with_key (XChaCha20-Poly1305
+# under a caller's 32-byte key, no header).
 # Non-default and additive; no_std-compatible. See src/aead_wrap.rs.
 aead-wrap = ["dep:chacha20poly1305"]
 
