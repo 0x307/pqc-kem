@@ -9,6 +9,18 @@ document for what counts as breaking inside `0.x`.
 
 ## [Unreleased]
 
+### Added
+
+- **`aead_wrap::seal_with_key` / `open_with_key`** (feature `aead-wrap`): XChaCha20-Poly1305
+  under a 32-byte key the caller already holds, with a random 24-byte nonce and caller-supplied
+  associated data. No KEM and no key derivation. The output is exactly
+  `nonce (24) ‖ ciphertext ‖ tag (16)`, plaintext length + 40 (`SEAL_WITH_KEY_OVERHEAD`), with no
+  header, magic bytes, version or length, so a file made this way is indistinguishable from
+  random bytes. Every failure to open (wrong key, wrong associated data, any flipped bit, an
+  input under 40 bytes) returns the same `KemError::SymmetricCipher`. The plaintext comes back as
+  `Zeroizing`. For stores, keyslots and shards that sit under a derived key rather than a public
+  key.
+
 ### Security
 
 - **`cargo deny` is green again: `x25519-dalek` 2.0.1 to 3.0.0, `curve25519-dalek` to 5.1.0.**

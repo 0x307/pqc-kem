@@ -5,8 +5,9 @@
 //! an empty binary that reports success.
 
 use pqc_kem::aead_wrap::{
-    derive_aead_key, open_hybrid, open_ml_kem_768, seal_hybrid, seal_hybrid_with_suite, seal_ml_kem_768,
-    seal_ml_kem_768_with_suite, AeadSuite, SealedBox, AEAD_WRAP_INFO_V1,
+    derive_aead_key, open_hybrid, open_ml_kem_768, open_with_key, seal_hybrid, seal_hybrid_with_suite,
+    seal_ml_kem_768, seal_ml_kem_768_with_suite, seal_with_key, AeadSuite, SealedBox, AEAD_WRAP_INFO_V1,
+    SEAL_WITH_KEY_OVERHEAD,
 };
 use pqc_kem::types::{KemAlgorithm, KemPublicKey, SharedSecret};
 use pqc_kem::{HybridKemKeypair, KemError, MlKem768Keypair};
@@ -310,4 +311,173 @@ fn sealed_box_reader_ignores_an_unknown_version_field() {
     let back: SealedBox = serde_json::from_value(v).expect("unknown field is ignored, not refused");
     assert_eq!(back, sealed);
     assert_eq!(open_hybrid(&kp, &back, CTX, AAD).unwrap().as_slice(), MSG);
+}
+
+// ── seal_with_key / open_with_key ────────────────────────────────────────────
+
+/// An RNG that hands out a fixed byte string, so a seal is reproducible. It
+/// panics if asked for more than it was given, and `unused()` shows whether
+/// a call drew less, which together pin how much randomness a call uses.
+struct FixedRng {
+    bytes: Vec<u8>,
+    pos: usize,
+}
+
+impl FixedRng {
+    fn new(bytes: &[u8]) -> Self {
+        Self { bytes: bytes.to_vec(), pos: 0 }
+    }
+    fn unused(&self) -> usize {
+        self.bytes.len() - self.pos
+    }
+}
+
+impl rand_core::RngCore for FixedRng {
+    fn next_u32(&mut self) -> u32 {
+        let mut b = [0u8; 4];
+        self.fill_bytes(&mut b);
+        u32::from_le_bytes(b)
+    }
+    fn next_u64(&mut self) -> u64 {
+        let mut b = [0u8; 8];
+        self.fill_bytes(&mut b);
+        u64::from_le_bytes(b)
+    }
+    fn fill_bytes(&mut self, dest: &mut [u8]) {
+        let end = self.pos + dest.len();
+        assert!(end <= self.bytes.len(), "FixedRng asked for more bytes than it holds");
+        dest.copy_from_slice(&self.bytes[self.pos..end]);
+        self.pos = end;
+    }
+    fn try_fill_bytes(&mut self, dest: &mut [u8]) -> Result<(), rand_core::Error> {
+        self.fill_bytes(dest);
+        Ok(())
+    }
+}
+
+impl rand_core::CryptoRng for FixedRng {}
+
+const KEY: [u8; 32] = [0x11; 32];
+const STORE_AD: &[u8] = b"aethel-owner/store/v1";
+
+fn nonce_24() -> [u8; 24] {
+    core::array::from_fn(|i| 0x40 + i as u8)
+}
+
+#[test]
+fn seal_with_key_output_is_exactly_nonce_ciphertext_tag() {
+    use chacha20poly1305::aead::{AeadInPlace, KeyInit};
+    use chacha20poly1305::{Key, Tag, XChaCha20Poly1305, XNonce};
+
+    for len in [0usize, 1, 15, 16, 17, 100, 4096] {
+        let pt: Vec<u8> = (0..len).map(|i| (i % 251) as u8).collect();
+        let mut rng = FixedRng::new(&nonce_24());
+        let out = seal_with_key(&KEY, STORE_AD, &pt, &mut rng);
+
+        // Length is plaintext + 40, with nothing added.
+        assert_eq!(out.len(), len + 40, "len {len}");
+        assert_eq!(out.len(), len + SEAL_WITH_KEY_OVERHEAD);
+        // The call drew the 24 nonce bytes and not one more.
+        assert_eq!(rng.unused(), 0, "len {len}: drew a different amount of randomness");
+        // The first 24 bytes are the nonce the RNG gave, at offset 0: no header in front.
+        assert_eq!(&out[..24], &nonce_24()[..], "len {len}");
+        // The rest is exactly ciphertext || tag: a plain XChaCha20-Poly1305
+        // decrypt of out[24..] under that nonce recovers the plaintext. Any
+        // header, version or length byte anywhere would make this fail.
+        let cipher = XChaCha20Poly1305::new(Key::from_slice(&KEY));
+        let mut got = out[24..24 + len].to_vec();
+        cipher
+            .decrypt_in_place_detached(XNonce::from_slice(&out[..24]), STORE_AD, &mut got, Tag::from_slice(&out[24 + len..]))
+            .expect("independent decrypt of out[24..]");
+        assert_eq!(got, pt, "len {len}");
+        // And the AEAD output for the same inputs is byte-for-byte what we returned.
+        let mut want = pt.clone();
+        let tag = cipher
+            .encrypt_in_place_detached(XNonce::from_slice(&nonce_24()), STORE_AD, &mut want)
+            .unwrap();
+        assert_eq!(&out[24..24 + len], &want[..], "len {len}");
+        assert_eq!(&out[24 + len..], &tag[..], "len {len}");
+    }
+}
+
+#[test]
+fn seal_with_key_round_trips_and_is_randomized() {
+    for len in [0usize, 1, 40, 1000] {
+        let pt = vec![0xA5u8; len];
+        let a = seal_with_key(&KEY, STORE_AD, &pt, &mut OsRng);
+        let b = seal_with_key(&KEY, STORE_AD, &pt, &mut OsRng);
+        assert_ne!(a, b, "two seals of the same message must differ (random nonce)");
+        assert_ne!(a[..24], b[..24], "the nonce is fresh each time");
+        assert_eq!(open_with_key(&KEY, STORE_AD, &a).unwrap().as_slice(), pt.as_slice());
+        assert_eq!(open_with_key(&KEY, STORE_AD, &b).unwrap().as_slice(), pt.as_slice());
+    }
+}
+
+/// Wrong key, wrong associated data, one flipped bit anywhere, and a
+/// truncated or extended input all fail with one error whose text is
+/// identical, so the failure does not say which. Control: the untouched
+/// output opens.
+#[test]
+fn open_with_key_failures_are_all_the_same_error() {
+    let pt = b"a short store body";
+    let sealed = seal_with_key(&KEY, STORE_AD, pt, &mut OsRng);
+
+    // Control first: the untouched case opens.
+    assert_eq!(open_with_key(&KEY, STORE_AD, &sealed).unwrap().as_slice(), pt);
+
+    let mut failures: Vec<(String, KemError)> = Vec::new();
+    let mut expect_fail = |what: String, r: Result<(), KemError>| match r {
+        Ok(()) => panic!("{what}: opened but must not"),
+        Err(e) => failures.push((what, e)),
+    };
+
+    let mut wrong_key = KEY;
+    wrong_key[0] ^= 1;
+    expect_fail("wrong key".into(), open_with_key(&wrong_key, STORE_AD, &sealed).map(drop));
+    expect_fail("wrong ad".into(), open_with_key(&KEY, b"aethel-owner/store/v2", &sealed).map(drop));
+    expect_fail("empty ad".into(), open_with_key(&KEY, b"", &sealed).map(drop));
+
+    // Every bit of every byte: nonce, body and tag.
+    for byte in 0..sealed.len() {
+        for bit in 0..8 {
+            let mut bad = sealed.clone();
+            bad[byte] ^= 1 << bit;
+            expect_fail(format!("flip byte {byte} bit {bit}"), open_with_key(&KEY, STORE_AD, &bad).map(drop));
+        }
+    }
+
+    // Truncation and extension, including inputs too short to hold nonce + tag.
+    for cut in [0usize, 1, 23, 24, 39] {
+        expect_fail(format!("first {cut} bytes"), open_with_key(&KEY, STORE_AD, &sealed[..cut]).map(drop));
+    }
+    expect_fail("drop last byte".into(), open_with_key(&KEY, STORE_AD, &sealed[..sealed.len() - 1]).map(drop));
+    let mut longer = sealed.clone();
+    longer.push(0);
+    expect_fail("one byte appended".into(), open_with_key(&KEY, STORE_AD, &longer).map(drop));
+
+    assert!(failures.len() > 8 * sealed.len(), "the loop above must have run");
+    let (first_what, first) = &failures[0];
+    for (what, e) in &failures {
+        assert!(is_auth_failure(e), "{what}: expected SymmetricCipher, got {e:?}");
+        assert_eq!(e.to_string(), first.to_string(), "{what}: error text differs from {first_what}");
+    }
+}
+
+/// The 40-byte minimum (empty plaintext) opens: the length check is `< 40`,
+/// not `<= 40`.
+#[test]
+fn open_with_key_accepts_the_empty_plaintext_at_exactly_40_bytes() {
+    let sealed = seal_with_key(&KEY, b"", b"", &mut OsRng);
+    assert_eq!(sealed.len(), 40);
+    assert!(open_with_key(&KEY, b"", &sealed).unwrap().is_empty());
+}
+
+/// The plaintext comes back in a zeroizing wrapper, as the module's other
+/// `open_*` functions do. A compile-time check; the wipe itself is the
+/// `zeroize` crate's.
+#[test]
+fn open_with_key_returns_zeroizing_plaintext() {
+    let sealed = seal_with_key(&KEY, STORE_AD, MSG, &mut OsRng);
+    let pt: zeroize::Zeroizing<Vec<u8>> = open_with_key(&KEY, STORE_AD, &sealed).unwrap();
+    assert_eq!(pt.as_slice(), MSG);
 }
