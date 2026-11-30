@@ -7,7 +7,14 @@ adheres to the breaking-change and deprecation rules in
 [`STABILITY.md`](./STABILITY.md) rather than strict SemVer prior to `1.0.0` — see that
 document for what counts as breaking inside `0.x`.
 
-## [Unreleased]
+## [0.3.3-rc.1] - Unreleased
+
+A release candidate that only adds API. No existing function, type or wire byte changes: every
+frozen ML-KEM, X25519, hybrid v1, X-Wing and `aead-wrap` vector passes unchanged, and dependents
+that require `0.3` keep working once `0.3.3` is final. It adds the pieces the Aethel owner store
+needs from this crate, behind the non-default `aead-wrap` feature (`seal_with_key` /
+`open_with_key`, and `seal_xwing` / `open_xwing`), and clears `cargo deny` by moving
+`x25519-dalek` to 3.
 
 ### Added
 

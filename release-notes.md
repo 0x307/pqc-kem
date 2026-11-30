@@ -1,3 +1,23 @@
+## pqc-kem v0.3.3-rc.1 (Unreleased)
+
+A release candidate that adds API and changes no existing output. Details are in
+[`CHANGELOG.md`](./CHANGELOG.md)'s `[0.3.3-rc.1]` entry, which is the authoritative record.
+
+- **Added (`aead-wrap`):** `seal_with_key` / `open_with_key`, XChaCha20-Poly1305 under a 32-byte
+  key you already hold, with a random 24-byte nonce and associated data. The output is exactly
+  `nonce (24) || ciphertext || tag (16)`, plaintext length + 40, with no header, version or length.
+  Every failure to open returns one error.
+- **Added (`aead-wrap`):** `seal_xwing` / `seal_xwing_with_suite` / `open_xwing`, the hybrid v1
+  sealed-box shape for X-Wing. An X-Wing box does not open with `open_hybrid`, nor the reverse.
+- **Added:** fixed-randomness vectors for both (`tests/vectors/aead_wrap_seal_v1.json`), computed
+  without this crate, and `docs/aead-wrap-format.md` covering the formats and vectors.
+- **Security:** `x25519-dalek` 2.0.1 to 3.0.0 and `curve25519-dalek` to 5.1.0, clearing
+  RUSTSEC-2026-0620 so `cargo deny` passes with an empty ignore list. Output is unchanged.
+
+The notes below are for 0.3.0 and are kept for history.
+
+---
+
 ## pqc-kem v0.3.0 (2026-09-23)
 
 This release combines five work packages: **WP1** (feature-surface hygiene — K-1, K-3,
