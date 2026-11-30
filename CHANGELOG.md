@@ -7,6 +7,69 @@ adheres to the breaking-change and deprecation rules in
 [`STABILITY.md`](./STABILITY.md) rather than strict SemVer prior to `1.0.0` — see that
 document for what counts as breaking inside `0.x`.
 
+## [0.3.3-rc.1] - Unreleased
+
+A release candidate that only adds API. No existing function, type or wire byte changes: every
+frozen ML-KEM, X25519, hybrid v1, X-Wing and `aead-wrap` vector passes unchanged, and dependents
+that require `0.3` keep working once `0.3.3` is final. It adds the pieces the Aethel owner store
+needs from this crate, behind the non-default `aead-wrap` feature (`seal_with_key` /
+`open_with_key`, and `seal_xwing` / `open_xwing`), and clears `cargo deny` by moving
+`x25519-dalek` to 3.
+
+### Added
+
+- **`aead_wrap::seal_with_key` / `open_with_key`** (feature `aead-wrap`): XChaCha20-Poly1305
+  under a 32-byte key the caller already holds, with a random 24-byte nonce and caller-supplied
+  associated data. No KEM and no key derivation. The output is exactly
+  `nonce (24) ‖ ciphertext ‖ tag (16)`, plaintext length + 40 (`SEAL_WITH_KEY_OVERHEAD`), with no
+  header, magic bytes, version or length, so a file made this way is indistinguishable from
+  random bytes. Every failure to open (wrong key, wrong associated data, any flipped bit, an
+  input under 40 bytes) returns the same `KemError::SymmetricCipher`. The plaintext comes back as
+  `Zeroizing`. For stores, keyslots and shards that sit under a derived key rather than a public
+  key.
+
+- **`aead_wrap::seal_xwing` / `seal_xwing_with_suite` / `open_xwing`** (feature `aead-wrap`):
+  the `seal_hybrid` / `open_hybrid` shape for the X-Wing KEM (`KemAlgorithm::XWing`), for
+  encrypting to another party's X-Wing public key. The AEAD key comes from `derive_aead_key`
+  under the `X-Wing` algorithm label, so an X-Wing box never opens with `open_hybrid`, nor a
+  hybrid v1 box with `open_xwing`, even if its algorithm tag is rewritten. The box is the
+  existing `SealedBox` (`kem_algorithm` is `"x_wing"`, `kem_ct` is the 1120-byte X-Wing
+  ciphertext); nothing about existing boxes changes.
+
+- **`tests/vectors/aead_wrap_seal_v1.json`**: fixed-randomness vectors for `seal_with_key` and
+  `seal_xwing`, so another language can reproduce the bytes. The `seal_with_key` vectors come from
+  libsodium. The `seal_xwing` vectors take their KEM material from the X-Wing draft's own published
+  vectors and compute the key and AEAD with Python's standard library, libsodium and
+  `cryptography`. `tests/vectors/regenerate-aead-wrap-seal-vectors.py` rebuilds the file byte for
+  byte. `docs/aead-wrap-format.md` now documents all three outputs (sealed boxes to ML-KEM and
+  hybrid v1, sealed boxes to X-Wing, and the headerless `seal_with_key` bytes) and the vectors.
+
+### Security
+
+- **`cargo deny` is green again: `x25519-dalek` 2.0.1 to 3.0.0, `curve25519-dalek` to 5.1.0.**
+  RUSTSEC-2026-0620 (a scalar-multiplication bug in `curve25519-dalek`'s AVX-512 backend, fixed
+  in 5.1.0) was reported twice on `main`: once for `curve25519-dalek` 4.1.3, which this crate
+  reached through `x25519-dalek` 2.0.1, and once for 5.0.0, reached through the dev-only
+  `x-wing` interop test. This crate's `x25519-dalek` requirement is now `3`, so both paths
+  resolve to 5.1.0. The advisory affects only an opt-in AVX-512 backend, and x-only
+  multiplication, which is all X25519 uses, was never affected; the bump is for a clean
+  advisory scan. `deny.toml`'s `ignore` list stays empty. The lockfiles in `pqc-kem-wasm/` and
+  `tests/downstream-consumer-fixture/` move with it.
+
+### Changed
+
+- **Docs.** The README's sealed-boxes section covers X-Wing and `seal_with_key` (with an example),
+  its dependency table now lists `x25519-dalek` 3.0.0 and says what `chacha20poly1305` is for,
+  `SECURITY.md` records RUSTSEC-2026-0620, and the `aead_wrap` module docs and feature comments
+  describe the new functions.
+
+- **No change to any output.** `x25519-dalek` 3 draws from a `rand_core` 0.10 RNG, which this
+  crate's `rand_core` 0.6 `RngCore` is not, so hybrid v1's key generation and encapsulation now
+  fill the 32 secret bytes themselves (exactly what `random_from_rng` did in 2.x) and build the
+  secret from them. For a given RNG stream the keys, ciphertexts and shared secrets are
+  byte-identical to 0.3.2, checked by a seeded before-and-after comparison on top of the frozen
+  RFC 7748, hybrid v1 and X-Wing vectors. The buffer is zeroized.
+
 ## [0.3.2] - 2026-11-16
 
 A patch release. No API break, and no change to the bytes of any valid exchange: every frozen

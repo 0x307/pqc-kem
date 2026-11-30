@@ -351,7 +351,7 @@ await init();
 > `oqs-sys` release picks up `bindgen` 0.72.1 or newer, build with an older libclang, for example
 > `sudo apt-get install libclang-21-dev` and `LIBCLANG_PATH=/usr/lib/llvm-21/lib cargo build
 > --features hqc`. CI runs `hqc` on Ubuntu 24.04 and on 26.04 this way.
-| `aead-wrap`  | ❌ No   | Adds [`aead_wrap`](src/aead_wrap.rs): seal a payload to a KEM public key (KEM → HKDF-SHA256 → XChaCha20-Poly1305 or ChaCha20-Poly1305). One new dependency, `chacha20poly1305`, without its `alloc` feature. `no_std`/`alloc`- and WASM-compatible. See [Sealed boxes](#sealed-boxes-aead-wrap-feature). |
+| `aead-wrap`  | ❌ No   | Adds [`aead_wrap`](src/aead_wrap.rs): seal a payload to a KEM public key (ML-KEM-768, hybrid v1 or X-Wing; KEM → HKDF-SHA256 → XChaCha20-Poly1305 or ChaCha20-Poly1305), or seal under a 32-byte key you already hold (`seal_with_key`, a headerless `nonce ‖ ciphertext ‖ tag`). One new dependency, `chacha20poly1305`, without its `alloc` feature. `no_std`/`alloc`- and WASM-compatible. See [Sealed boxes](#sealed-boxes-aead-wrap-feature). |
 | `kat`        | ❌ No   | Adds a handful of deterministic, **testing/interop-only** entry points (`MlKem{512,768,1024}Keypair::from_seed_halves`/`encapsulate_deterministic`/`from_expanded_decapsulation_key_bytes`/`to_expanded_decapsulation_key_bytes`, `fips203::hybrid::x25519_kat`) used by `tests/kat_ml_kem.rs` and `tests/kat_x25519.rs` to check this crate against published Known-Answer-Test vectors. `no_std`/`alloc`-compatible; adds no new dependencies. **Never use these for production key generation or key exchange.** See [Known-Answer Tests](#known-answer-tests) below. |
 
 There is no `wasm` feature on `pqc-kem` itself — it builds for `wasm32-unknown-unknown` as an ordinary dependency, no feature flag needed (the required `getrandom` backend for that target is wired in automatically; see Cargo.toml). The `wasm-bindgen` JS/TS surface lives in the sibling [`pqc-kem-wasm`](./pqc-kem-wasm) crate — see [Crate layout](#crate-layout).
@@ -455,7 +455,11 @@ assert_eq!(&plaintext[..], b"payload");
   IETF 12-byte-nonce construction. Each box carries its suite, and opening accepts either.
   Every box derives a fresh key from a fresh encapsulation, so a random nonce is safe for both
   suites. No function takes a caller-chosen nonce.
-- **KEMs.** The X25519+ML-KEM-768 hybrid (profile v1) and ML-KEM-768.
+- **KEMs.** The X25519+ML-KEM-768 hybrid (profile v1), X-Wing and ML-KEM-768
+  (`seal_hybrid` / `open_hybrid`, `seal_xwing` / `open_xwing`, `seal_ml_kem_768` /
+  `open_ml_kem_768`). X-Wing is the one to use for new code that encrypts to someone else's key:
+  `seal_xwing` has the same shape as `seal_hybrid`. A box made for one KEM never opens with
+  another's function, even if its algorithm tag is rewritten.
 - **`context`** is domain separation: the same shared secret under two contexts gives two
   unrelated keys. Use a fixed, protocol-specific string. Opening with a different context fails.
 - **`aad`** is authenticated but not encrypted. The KEM ciphertext is always bound in as well,
@@ -471,6 +475,37 @@ assert_eq!(&plaintext[..], b"payload");
 - **Derivation vectors.** `tests/vectors/aead_wrap_v1.json` pins `derive_aead_key` to values
   computed by an independent RFC 5869 implementation. Changing the derivation means a new label
   (`pqc-kem-aead-wrap-v2`), never new values under the old one.
+- **Seal vectors.** `tests/vectors/aead_wrap_seal_v1.json` has fixed-randomness vectors for
+  `seal_with_key` and `seal_xwing`, computed with libsodium and Python's standard library (the
+  X-Wing KEM material is the draft's own), so another language can reproduce the bytes.
+  `docs/aead-wrap-format.md` explains each field.
+
+#### Sealing under a key you already hold
+
+When the key is not a KEM's, for example a store key derived from a root secret, there is nothing
+to encapsulate. `seal_with_key` / `open_with_key` are XChaCha20-Poly1305 with that 32-byte key, a
+random 24-byte nonce and your associated data:
+
+```rust
+use pqc_kem::aead_wrap::{open_with_key, seal_with_key};
+use rand::rngs::OsRng;
+
+let key = [7u8; 32]; // use a real, uniformly random or derived key
+let sealed = seal_with_key(&key, b"my-app/store/v1", b"payload", &mut OsRng);
+assert_eq!(sealed.len(), b"payload".len() + 40);
+let plaintext = open_with_key(&key, b"my-app/store/v1", &sealed).unwrap();
+assert_eq!(&plaintext[..], b"payload");
+```
+
+- **No header.** The output is exactly `nonce (24) ‖ ciphertext ‖ tag (16)`: no magic bytes,
+  version or length, so every byte is random or ciphertext and a file made this way looks like
+  random data. The associated data is authenticated and never stored, so a constant label both
+  sides know binds the bytes to their purpose at no cost in size.
+- **One failure.** The wrong key, the wrong associated data, any flipped bit and an input under
+  40 bytes all return the same `KemError::SymmetricCipher`.
+- **The key is yours.** Nothing is derived or stretched: pass a uniformly random or properly
+  derived 256-bit key, never a passphrase. The opened plaintext is `Zeroizing`; zeroizing the
+  key you pass in is the caller's job.
 
 ---
 
@@ -631,7 +666,7 @@ Produced by [`HybridKemKeypair::public_key`](src/fips203/hybrid.rs). Distributed
   `"0.3"`). It implements the FIPS 203 algorithm but, like this crate, is **not itself
   CMVP-validated**.
 - **X25519 comes from [`x25519-dalek`](https://crates.io/crates/x25519-dalek), version
-  `2.0.1`.**
+  `3.0.0`** (on `curve25519-dalek` 5.1.0, the first release past RUSTSEC-2026-0620).
 - **Constant-time behavior is delegated entirely to those two upstream crates.** This crate's
   own code performs no secret-dependent branching or comparison (`SharedSecret` deliberately
   has no `PartialEq`) and contains zero `unsafe` (`#![forbid(unsafe_code)]` — see
@@ -644,7 +679,7 @@ Produced by [`HybridKemKeypair::public_key`](src/fips203/hybrid.rs). Distributed
   | Crate | Version | Role |
   |---|---|---|
   | `ml-kem` | 0.3.2 | ML-KEM-512/768/1024 (FIPS 203) |
-  | `x25519-dalek` | 2.0.1 | X25519 (hybrid construction) |
+  | `x25519-dalek` | 3.0.0 | X25519 (hybrid construction) |
   | `hkdf` | 0.12.4 | HKDF-SHA256 (hybrid combiner) |
   | `sha2` | 0.10.9 | SHA-256 (used by `hkdf`) |
   | `zeroize` | 1.9.0 | Secret-material zeroization |
@@ -653,7 +688,7 @@ Produced by [`HybridKemKeypair::public_key`](src/fips203/hybrid.rs). Distributed
   | `bs58` | 0.5.1 | multibase (base58btc) encoding |
   | `thiserror` | 2.0.19 | Error types |
   | `rand_core` | 0.6.4 | Caller-supplied RNG trait bounds |
-  | `chacha20poly1305` | 0.10.1 | Linked but currently unused in `src/` (see `Cargo.toml`'s comment; reserved for the planned `aead-wrap` feature) |
+  | `chacha20poly1305` | 0.10.1 | AEAD for the optional `aead-wrap` feature only (not compiled otherwise) |
   | `oqs` (`hqc` feature only) | 0.11.0 | HQC-128/192/256 via `liboqs` |
 
   Re-run `cargo tree` / inspect `Cargo.lock` directly if this list is ever stale — it is not
@@ -861,7 +896,7 @@ cargo test
 0.3.0 — see [CI](#continuous-integration) for the authoritative, up-to-date count). Add
 `--features hqc` (requires a C toolchain, `cmake`, and `libclang`) to
 additionally run `hqc_tests` (16 more tests), and `--features aead-wrap` to run
-`aead_wrap_tests` (17 more tests).
+`aead_wrap_tests` (35 more tests).
 
 ### Build WASM `dist/`
 

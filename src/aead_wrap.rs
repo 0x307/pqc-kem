@@ -13,15 +13,16 @@
 //! ```
 //!
 //! `kem_algorithm` is the KEM's stable name (`"ML-KEM-768"`,
-//! `"X25519+ML-KEM-768"`), and `context` is chosen by the caller to separate
+//! `"X25519+ML-KEM-768"`, `"X-Wing"`), and `context` is chosen by the caller to separate
 //! protocols from one another, e.g. `b"my-protocol-v1"`. The algorithm name
 //! comes from a fixed set containing no NUL byte, so the encoding parses one
 //! way only: a context can never be confused with a different algorithm.
 //!
-//! # Two ways to use it
+//! # Three ways to use it
 //!
-//! **Single-shot sealing** -- [`seal_ml_kem_768`](crate::aead_wrap::seal_ml_kem_768) / [`open_ml_kem_768`](crate::aead_wrap::open_ml_kem_768) and
-//! [`seal_hybrid`](crate::aead_wrap::seal_hybrid) / [`open_hybrid`](crate::aead_wrap::open_hybrid). Each call encapsulates afresh, so every
+//! **Single-shot sealing** -- [`seal_ml_kem_768`](crate::aead_wrap::seal_ml_kem_768) / [`open_ml_kem_768`](crate::aead_wrap::open_ml_kem_768),
+//! [`seal_hybrid`](crate::aead_wrap::seal_hybrid) / [`open_hybrid`](crate::aead_wrap::open_hybrid) and
+//! [`seal_xwing`](crate::aead_wrap::seal_xwing) / [`open_xwing`](crate::aead_wrap::open_xwing). Each call encapsulates afresh, so every
 //! sealed box has its own one-time AEAD key. XChaCha20-Poly1305 is the default
 //! suite; the `_with_suite` variants choose ChaCha20-Poly1305 instead.
 //!
@@ -29,6 +30,12 @@
 //! a session key and seals many messages under it (a tunnel, say). That
 //! caller owns nonce management and must never reuse a nonce under one key;
 //! ChaCha20-Poly1305's 12-byte nonce is meant to be a counter there.
+//!
+//! **A key you already hold** -- [`seal_with_key`](crate::aead_wrap::seal_with_key) / [`open_with_key`](crate::aead_wrap::open_with_key). No KEM: XChaCha20-Poly1305
+//! under a 32-byte key the caller supplies, with a random 24-byte nonce. The
+//! output is `nonce ‖ ciphertext ‖ tag` and nothing else, no header or
+//! version, for files that must look like random bytes (an encrypted store,
+//! a keyslot).
 //!
 //! # Security properties
 //!
@@ -46,6 +53,8 @@
 //!   nonce, wrong context, wrong `aad`. ML-KEM's implicit rejection turns a
 //!   bad KEM ciphertext into a wrong key rather than an error, and reporting
 //!   it the same way as a bad tag keeps the two indistinguishable.
+//!   [`open_with_key`](crate::aead_wrap::open_with_key) does the same in one step: its only
+//!   structural check is a 40-byte minimum, and that returns the same error too.
 //! - **No plaintext left behind.** Opened plaintext comes back as
 //!   [`Zeroizing`](zeroize::Zeroizing); working buffers are zeroized; [`AeadKey`](crate::aead_wrap::AeadKey) zeroizes on drop.
 //!
@@ -54,7 +63,9 @@
 //! A [`SealedBox`](crate::aead_wrap::SealedBox) is a five-field JSON object
 //! and carries **no format or version tag**; the construction version lives
 //! only in the HKDF label [`AEAD_WRAP_INFO_V1`](crate::aead_wrap::AEAD_WRAP_INFO_V1).
-//! See `docs/aead-wrap-format.md`.
+//! The output of [`seal_with_key`](crate::aead_wrap::seal_with_key) is not a box at all: it is
+//! `nonce ‖ ciphertext ‖ tag` with no header of any kind. See
+//! `docs/aead-wrap-format.md`, which also lists the checked-in test vectors.
 //!
 //! Not for identity or wallet secrets: this seals data *to* a KEM public key.
 //! Anything whose security depends on purpose-separated keys belongs in a
@@ -72,7 +83,7 @@ use sha2::Sha256;
 use zeroize::{Zeroize, ZeroizeOnDrop, Zeroizing};
 
 use crate::error::{KemError, KemResult};
-use crate::fips203::{HybridKemKeypair, MlKem768Keypair};
+use crate::fips203::{HybridKemKeypair, MlKem768Keypair, XWingCiphertext, XWingKeypair, XWingPublicKey};
 use crate::types::{HybridKemCiphertext, HybridPublicKey, KemAlgorithm, KemCiphertext, KemPublicKey, SharedSecret};
 
 /// Domain-separation label for the key derivation. Bump the suffix on any
@@ -209,7 +220,7 @@ pub fn seal_ml_kem_768_with_suite<R: CryptoRng + RngCore>(
     // encapsulate() rejects a key of the wrong algorithm or length.
     let (ct, ss) = MlKem768Keypair::encapsulate(rng, recipient)?;
     let key = derive_aead_key(&ss, KemAlgorithm::MlKem768, context)?;
-    seal_with_key(rng, suite, &key, KemAlgorithm::MlKem768, ct.bytes, aad, plaintext)
+    seal_box(rng, suite, &key, KemAlgorithm::MlKem768, ct.bytes, aad, plaintext)
 }
 
 /// Open a box sealed to this ML-KEM-768 keypair.
@@ -223,7 +234,7 @@ pub fn open_ml_kem_768(
     let ct = KemCiphertext::new(KemAlgorithm::MlKem768, sealed.kem_ct.clone());
     let ss = keypair.decapsulate(&ct).map_err(|_| auth_failed())?;
     let key = derive_aead_key(&ss, KemAlgorithm::MlKem768, context)?;
-    open_with_key(&key, sealed, aad)
+    open_box(&key, sealed, aad)
 }
 
 /// Seal to a hybrid (X25519 + ML-KEM-768, profile v1) public key with the
@@ -250,7 +261,7 @@ pub fn seal_hybrid_with_suite<R: CryptoRng + RngCore>(
     let (ct, ss) = HybridKemKeypair::encapsulate_to(rng, recipient)?;
     let kem_ct = ct.to_bytes()?;
     let key = derive_aead_key(&ss, KemAlgorithm::HybridX25519MlKem768, context)?;
-    seal_with_key(rng, suite, &key, KemAlgorithm::HybridX25519MlKem768, kem_ct, aad, plaintext)
+    seal_box(rng, suite, &key, KemAlgorithm::HybridX25519MlKem768, kem_ct, aad, plaintext)
 }
 
 /// Open a box sealed to this hybrid keypair.
@@ -264,7 +275,132 @@ pub fn open_hybrid(
     let ct = HybridKemCiphertext::from_bytes(&sealed.kem_ct).map_err(|_| auth_failed())?;
     let ss = keypair.decapsulate(&ct).map_err(|_| auth_failed())?;
     let key = derive_aead_key(&ss, KemAlgorithm::HybridX25519MlKem768, context)?;
-    open_with_key(&key, sealed, aad)
+    open_box(&key, sealed, aad)
+}
+
+/// Seal to an X-Wing public key (`draft-connolly-cfrg-xwing-kem`, profile v2)
+/// with the default suite, XChaCha20-Poly1305.
+///
+/// The same shape as [`seal_hybrid`], for the X-Wing KEM instead of hybrid
+/// profile v1: encapsulate to `recipient`, derive the AEAD key with
+/// [`derive_aead_key`] under [`KemAlgorithm::XWing`], and seal with the
+/// encapsulation as part of the authenticated data. The two profiles' boxes
+/// do not open with each other's functions.
+pub fn seal_xwing<R: CryptoRng + RngCore>(
+    rng: &mut R,
+    recipient: &XWingPublicKey,
+    context: &[u8],
+    aad: &[u8],
+    plaintext: &[u8],
+) -> KemResult<SealedBox> {
+    seal_xwing_with_suite(rng, AeadSuite::XChaCha20Poly1305, recipient, context, aad, plaintext)
+}
+
+/// Seal to an X-Wing public key with a chosen suite.
+pub fn seal_xwing_with_suite<R: CryptoRng + RngCore>(
+    rng: &mut R,
+    suite: AeadSuite,
+    recipient: &XWingPublicKey,
+    context: &[u8],
+    aad: &[u8],
+    plaintext: &[u8],
+) -> KemResult<SealedBox> {
+    // encapsulate() runs the FIPS 203 encapsulation-key check on the ML-KEM half.
+    let (ct, ss) = XWingKeypair::encapsulate(rng, recipient)?;
+    let key = derive_aead_key(&ss, KemAlgorithm::XWing, context)?;
+    seal_box(rng, suite, &key, KemAlgorithm::XWing, ct.to_bytes(), aad, plaintext)
+}
+
+/// Open a box sealed to this X-Wing keypair.
+pub fn open_xwing(
+    keypair: &XWingKeypair,
+    sealed: &SealedBox,
+    context: &[u8],
+    aad: &[u8],
+) -> KemResult<Zeroizing<Vec<u8>>> {
+    validate(sealed, KemAlgorithm::XWing, XWingCiphertext::BYTES)?;
+    let ct = XWingCiphertext::from_bytes(&sealed.kem_ct).map_err(|_| auth_failed())?;
+    let ss = keypair.decapsulate(&ct).map_err(|_| auth_failed())?;
+    let key = derive_aead_key(&ss, KemAlgorithm::XWing, context)?;
+    open_box(&key, sealed, aad)
+}
+
+// ── seal with a key you already hold ────────────────────────────────────────
+
+/// Length of the random nonce at the front of a [`seal_with_key`] output.
+pub const SEAL_WITH_KEY_NONCE_LEN: usize = 24;
+
+/// Bytes [`seal_with_key`] adds to a plaintext: the 24-byte nonce in front
+/// and the 16-byte Poly1305 tag behind.
+pub const SEAL_WITH_KEY_OVERHEAD: usize = SEAL_WITH_KEY_NONCE_LEN + TAG_LEN;
+
+/// Seal `plaintext` under a 32-byte key the caller already holds, with
+/// XChaCha20-Poly1305 and a random 24-byte nonce.
+///
+/// There is no KEM here and no key derivation: `key` is used as the AEAD key
+/// as given, so it must be a uniformly random or properly derived 256-bit key
+/// (a store key derived from a root, say), never a passphrase.
+///
+/// The output is exactly `nonce (24) ‖ ciphertext ‖ tag (16)`, so its length
+/// is `plaintext.len() + 40` ([`SEAL_WITH_KEY_OVERHEAD`]). It has **no
+/// header, magic bytes, version or length field**: every byte is random or
+/// ciphertext, which is what lets a file made this way be indistinguishable
+/// from random data. The format version, if any, lives in the key's
+/// derivation label and in `ad`, never in the output. See
+/// `docs/aead-wrap-format.md`.
+///
+/// `ad` is authenticated but not stored: pass the same value to
+/// [`open_with_key`]. A constant label both sides know (`b"my-app/store/v1"`)
+/// costs nothing on disk and binds the output to its purpose.
+///
+/// A 24-byte random nonce is safe for any number of messages under one key,
+/// which is why this is fit for a long-lived store key.
+///
+/// # Panics
+///
+/// Only if `plaintext` is longer than XChaCha20-Poly1305 can seal (about
+/// 256 GiB). That cannot happen on `wasm32` or in any realistic call.
+pub fn seal_with_key<R: CryptoRng + RngCore>(
+    key: &[u8; 32],
+    ad: &[u8],
+    plaintext: &[u8],
+    rng: &mut R,
+) -> Vec<u8> {
+    let mut out = alloc::vec![0u8; SEAL_WITH_KEY_NONCE_LEN];
+    rng.fill_bytes(&mut out);
+    out.reserve_exact(plaintext.len() + TAG_LEN);
+    out.extend_from_slice(plaintext);
+
+    let (nonce, body) = out.split_at_mut(SEAL_WITH_KEY_NONCE_LEN);
+    let tag: Tag = XChaCha20Poly1305::new(Key::from_slice(key))
+        .encrypt_in_place_detached(XNonce::from_slice(nonce), ad, body)
+        .expect("plaintext is within XChaCha20-Poly1305's length limit");
+    out.extend_from_slice(&tag);
+    out
+}
+
+/// Open the output of [`seal_with_key`].
+///
+/// Every failure returns the same [`KemError::SymmetricCipher`], and it does
+/// not say which: the wrong key, the wrong `ad`, any flipped bit anywhere
+/// (nonce, body or tag), and an input too short to hold a nonce and a tag
+/// (under 40 bytes) all look alike. Length is public, so that last case is
+/// not a leak, but it is kept uniform anyway.
+///
+/// The plaintext comes back as [`Zeroizing`], and the working buffer is
+/// cleared if the tag does not verify.
+pub fn open_with_key(key: &[u8; 32], ad: &[u8], sealed: &[u8]) -> KemResult<Zeroizing<Vec<u8>>> {
+    if sealed.len() < SEAL_WITH_KEY_OVERHEAD {
+        return Err(auth_failed());
+    }
+    let (nonce, rest) = sealed.split_at(SEAL_WITH_KEY_NONCE_LEN);
+    let (body, tag) = rest.split_at(rest.len() - TAG_LEN);
+
+    let mut buf = Zeroizing::new(body.to_vec());
+    XChaCha20Poly1305::new(Key::from_slice(key))
+        .decrypt_in_place_detached(XNonce::from_slice(nonce), ad, &mut buf, Tag::from_slice(tag))
+        .map_err(|_| auth_failed())?;
+    Ok(buf)
 }
 
 // ── internals ────────────────────────────────────────────────────────────────
@@ -319,7 +455,7 @@ fn internal_aad(kem_ct: &[u8], aad: &[u8]) -> Vec<u8> {
     v
 }
 
-fn seal_with_key<R: CryptoRng + RngCore>(
+fn seal_box<R: CryptoRng + RngCore>(
     rng: &mut R,
     suite: AeadSuite,
     key: &AeadKey,
@@ -350,7 +486,7 @@ fn seal_with_key<R: CryptoRng + RngCore>(
     Ok(SealedBox { kem_algorithm, suite, kem_ct, nonce, ciphertext })
 }
 
-fn open_with_key(key: &AeadKey, sealed: &SealedBox, aad: &[u8]) -> KemResult<Zeroizing<Vec<u8>>> {
+fn open_box(key: &AeadKey, sealed: &SealedBox, aad: &[u8]) -> KemResult<Zeroizing<Vec<u8>>> {
     let split = sealed.ciphertext.len() - TAG_LEN; // validate() guaranteed >= TAG_LEN
     let (body, tag) = sealed.ciphertext.split_at(split);
     let aad_internal = internal_aad(&sealed.kem_ct, aad);

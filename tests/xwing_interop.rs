@@ -8,8 +8,8 @@
 //! same shared secret. The reverse direction is checked too.
 //!
 //! What is and isn't independent: `x-wing` has its own key expansion,
-//! combiner, byte layout and X25519 (it uses `x25519-dalek` 3, this crate
-//! uses 2). Its ML-KEM-768 half comes from the same RustCrypto `ml-kem`
+//! combiner, byte layout and X25519 (it and this crate both use
+//! `x25519-dalek` 3, but through separate code paths). Its ML-KEM-768 half comes from the same RustCrypto `ml-kem`
 //! crate this crate uses, so this test doesn't cross-check ML-KEM itself;
 //! the NIST ACVP vectors in `tests/kat_ml_kem.rs` do that.
 //!

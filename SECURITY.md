@@ -63,6 +63,18 @@ unrelated reason — a correctness/panic-safety defect in `pqcrypto-hqc`'s `deca
 documented in `CHANGELOG.md` and `src/hqc/mod.rs` module docs — and was already unaffected
 by the advisories above.)
 
+### Advisory history: RUSTSEC-2026-0620, `curve25519-dalek` AVX-512 (resolved in 0.3.3-rc.1)
+
+`cargo deny` failed on `main` with RUSTSEC-2026-0620, a scalar-multiplication bug in
+`curve25519-dalek`'s AVX-512 backend (fixed in 5.1.0). It was reported twice: for
+`curve25519-dalek` 4.1.3, reached through `x25519-dalek` 2.0.1 (this crate's X25519), and for
+5.0.0, reached through `x25519-dalek` 3.0.0 in the dev-only `x-wing` interop test. 0.3.3-rc.1
+requires `x25519-dalek` 3, so both resolve to `curve25519-dalek` 5.1.0 and `advisories.ignore` is
+still empty. Exposure was narrow in any case: only builds that opt into the AVX-512 backend were
+affected, and X25519 uses x-only multiplication, which the advisory says is unaffected. The
+fix changes no output: the RFC 7748 vectors (including the 1,000,000-iteration one), the hybrid
+v1 vectors and the X-Wing draft vectors pass unchanged.
+
 **If a new advisory appears:** record the decision (resolved, accepted, or blocking) in a
 new section here, following the same shape as this one — don't silently add to
 `advisories.ignore`.
