@@ -21,6 +21,14 @@ document for what counts as breaking inside `0.x`.
   `Zeroizing`. For stores, keyslots and shards that sit under a derived key rather than a public
   key.
 
+- **`aead_wrap::seal_xwing` / `seal_xwing_with_suite` / `open_xwing`** (feature `aead-wrap`):
+  the `seal_hybrid` / `open_hybrid` shape for the X-Wing KEM (`KemAlgorithm::XWing`), for
+  encrypting to another party's X-Wing public key. The AEAD key comes from `derive_aead_key`
+  under the `X-Wing` algorithm label, so an X-Wing box never opens with `open_hybrid`, nor a
+  hybrid v1 box with `open_xwing`, even if its algorithm tag is rewritten. The box is the
+  existing `SealedBox` (`kem_algorithm` is `"x_wing"`, `kem_ct` is the 1120-byte X-Wing
+  ciphertext); nothing about existing boxes changes.
+
 ### Security
 
 - **`cargo deny` is green again: `x25519-dalek` 2.0.1 to 3.0.0, `curve25519-dalek` to 5.1.0.**

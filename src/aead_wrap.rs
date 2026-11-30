@@ -20,8 +20,9 @@
 //!
 //! # Three ways to use it
 //!
-//! **Single-shot sealing** -- [`seal_ml_kem_768`](crate::aead_wrap::seal_ml_kem_768) / [`open_ml_kem_768`](crate::aead_wrap::open_ml_kem_768) and
-//! [`seal_hybrid`](crate::aead_wrap::seal_hybrid) / [`open_hybrid`](crate::aead_wrap::open_hybrid). Each call encapsulates afresh, so every
+//! **Single-shot sealing** -- [`seal_ml_kem_768`](crate::aead_wrap::seal_ml_kem_768) / [`open_ml_kem_768`](crate::aead_wrap::open_ml_kem_768),
+//! [`seal_hybrid`](crate::aead_wrap::seal_hybrid) / [`open_hybrid`](crate::aead_wrap::open_hybrid) and
+//! [`seal_xwing`](crate::aead_wrap::seal_xwing) / [`open_xwing`](crate::aead_wrap::open_xwing). Each call encapsulates afresh, so every
 //! sealed box has its own one-time AEAD key. XChaCha20-Poly1305 is the default
 //! suite; the `_with_suite` variants choose ChaCha20-Poly1305 instead.
 //!
@@ -78,7 +79,7 @@ use sha2::Sha256;
 use zeroize::{Zeroize, ZeroizeOnDrop, Zeroizing};
 
 use crate::error::{KemError, KemResult};
-use crate::fips203::{HybridKemKeypair, MlKem768Keypair};
+use crate::fips203::{HybridKemKeypair, MlKem768Keypair, XWingCiphertext, XWingKeypair, XWingPublicKey};
 use crate::types::{HybridKemCiphertext, HybridPublicKey, KemAlgorithm, KemCiphertext, KemPublicKey, SharedSecret};
 
 /// Domain-separation label for the key derivation. Bump the suffix on any
@@ -270,6 +271,53 @@ pub fn open_hybrid(
     let ct = HybridKemCiphertext::from_bytes(&sealed.kem_ct).map_err(|_| auth_failed())?;
     let ss = keypair.decapsulate(&ct).map_err(|_| auth_failed())?;
     let key = derive_aead_key(&ss, KemAlgorithm::HybridX25519MlKem768, context)?;
+    open_box(&key, sealed, aad)
+}
+
+/// Seal to an X-Wing public key (`draft-connolly-cfrg-xwing-kem`, profile v2)
+/// with the default suite, XChaCha20-Poly1305.
+///
+/// The same shape as [`seal_hybrid`], for the X-Wing KEM instead of hybrid
+/// profile v1: encapsulate to `recipient`, derive the AEAD key with
+/// [`derive_aead_key`] under [`KemAlgorithm::XWing`], and seal with the
+/// encapsulation as part of the authenticated data. The two profiles' boxes
+/// do not open with each other's functions.
+pub fn seal_xwing<R: CryptoRng + RngCore>(
+    rng: &mut R,
+    recipient: &XWingPublicKey,
+    context: &[u8],
+    aad: &[u8],
+    plaintext: &[u8],
+) -> KemResult<SealedBox> {
+    seal_xwing_with_suite(rng, AeadSuite::XChaCha20Poly1305, recipient, context, aad, plaintext)
+}
+
+/// Seal to an X-Wing public key with a chosen suite.
+pub fn seal_xwing_with_suite<R: CryptoRng + RngCore>(
+    rng: &mut R,
+    suite: AeadSuite,
+    recipient: &XWingPublicKey,
+    context: &[u8],
+    aad: &[u8],
+    plaintext: &[u8],
+) -> KemResult<SealedBox> {
+    // encapsulate() runs the FIPS 203 encapsulation-key check on the ML-KEM half.
+    let (ct, ss) = XWingKeypair::encapsulate(rng, recipient)?;
+    let key = derive_aead_key(&ss, KemAlgorithm::XWing, context)?;
+    seal_box(rng, suite, &key, KemAlgorithm::XWing, ct.to_bytes(), aad, plaintext)
+}
+
+/// Open a box sealed to this X-Wing keypair.
+pub fn open_xwing(
+    keypair: &XWingKeypair,
+    sealed: &SealedBox,
+    context: &[u8],
+    aad: &[u8],
+) -> KemResult<Zeroizing<Vec<u8>>> {
+    validate(sealed, KemAlgorithm::XWing, XWingCiphertext::BYTES)?;
+    let ct = XWingCiphertext::from_bytes(&sealed.kem_ct).map_err(|_| auth_failed())?;
+    let ss = keypair.decapsulate(&ct).map_err(|_| auth_failed())?;
+    let key = derive_aead_key(&ss, KemAlgorithm::XWing, context)?;
     open_box(&key, sealed, aad)
 }
 

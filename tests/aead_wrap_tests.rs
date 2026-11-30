@@ -5,12 +5,12 @@
 //! an empty binary that reports success.
 
 use pqc_kem::aead_wrap::{
-    derive_aead_key, open_hybrid, open_ml_kem_768, open_with_key, seal_hybrid, seal_hybrid_with_suite,
-    seal_ml_kem_768, seal_ml_kem_768_with_suite, seal_with_key, AeadSuite, SealedBox, AEAD_WRAP_INFO_V1,
-    SEAL_WITH_KEY_OVERHEAD,
+    derive_aead_key, open_hybrid, open_ml_kem_768, open_with_key, open_xwing, seal_hybrid, seal_hybrid_with_suite,
+    seal_ml_kem_768, seal_ml_kem_768_with_suite, seal_with_key, seal_xwing, seal_xwing_with_suite, AeadSuite,
+    SealedBox, AEAD_WRAP_INFO_V1, SEAL_WITH_KEY_OVERHEAD,
 };
 use pqc_kem::types::{KemAlgorithm, KemPublicKey, SharedSecret};
-use pqc_kem::{HybridKemKeypair, KemError, MlKem768Keypair};
+use pqc_kem::{HybridKemKeypair, KemError, MlKem768Keypair, XWingKeypair};
 use rand::rngs::OsRng;
 
 const CTX: &[u8] = b"test-protocol-v1";
@@ -29,6 +29,7 @@ fn alg_from_name(name: &str) -> KemAlgorithm {
     match name {
         "ML-KEM-768" => KemAlgorithm::MlKem768,
         "X25519+ML-KEM-768" => KemAlgorithm::HybridX25519MlKem768,
+        "X-Wing" => KemAlgorithm::XWing,
         other => panic!("vector names an algorithm this test does not map: {other}"),
     }
 }
@@ -480,4 +481,163 @@ fn open_with_key_returns_zeroizing_plaintext() {
     let sealed = seal_with_key(&KEY, STORE_AD, MSG, &mut OsRng);
     let pt: zeroize::Zeroizing<Vec<u8>> = open_with_key(&KEY, STORE_AD, &sealed).unwrap();
     assert_eq!(pt.as_slice(), MSG);
+}
+
+// ── X-Wing ───────────────────────────────────────────────────────────────────
+
+fn sealed_xwing() -> (XWingKeypair, SealedBox) {
+    let kp = XWingKeypair::generate(&mut OsRng).unwrap();
+    let sealed = seal_xwing(&mut OsRng, &kp.public_key(), CTX, AAD, MSG).unwrap();
+    (kp, sealed)
+}
+
+#[test]
+fn xwing_round_trips_under_both_suites() {
+    let kp = XWingKeypair::generate(&mut OsRng).unwrap();
+    for suite in [AeadSuite::XChaCha20Poly1305, AeadSuite::ChaCha20Poly1305] {
+        let sealed = seal_xwing_with_suite(&mut OsRng, suite, &kp.public_key(), CTX, AAD, MSG).unwrap();
+        assert_eq!(sealed.suite, suite);
+        assert_eq!(sealed.kem_algorithm, KemAlgorithm::XWing);
+        assert_eq!(sealed.kem_ct.len(), 1120);
+        assert_eq!(sealed.nonce.len(), suite.nonce_len());
+        assert_eq!(sealed.ciphertext.len(), MSG.len() + 16);
+        let opened = open_xwing(&kp, &sealed, CTX, AAD).unwrap();
+        assert_eq!(opened.as_slice(), MSG, "{suite:?}");
+    }
+    // Empty plaintext, and the default suite is XChaCha20.
+    let sealed = seal_xwing(&mut OsRng, &kp.public_key(), CTX, AAD, b"").unwrap();
+    assert_eq!(sealed.suite, AeadSuite::XChaCha20Poly1305);
+    assert!(open_xwing(&kp, &sealed, CTX, AAD).unwrap().is_empty());
+}
+
+/// `seal_xwing` is the X-Wing encapsulation, then `derive_aead_key` with
+/// `KemAlgorithm::XWing`, then the AEAD over `kem_ct ‖ aad`. Rebuild each
+/// step by hand from the box and the recipient's key and decrypt with the
+/// raw AEAD: it only opens if every step matches. Control: the same steps
+/// with the hybrid label derive a different key and fail.
+#[test]
+fn seal_xwing_uses_the_xwing_kem_and_the_xwing_derivation_label() {
+    use chacha20poly1305::aead::{AeadInPlace, KeyInit};
+    use chacha20poly1305::{Key, Tag, XChaCha20Poly1305, XNonce};
+    use pqc_kem::fips203::XWingCiphertext;
+
+    let (kp, sealed) = sealed_xwing();
+    let ct = XWingCiphertext::from_bytes(&sealed.kem_ct).unwrap();
+    let ss = kp.decapsulate(&ct).unwrap();
+
+    let decrypt_with = |alg: KemAlgorithm| {
+        let key = derive_aead_key(&ss, alg, CTX).unwrap();
+        let split = sealed.ciphertext.len() - 16;
+        let mut body = sealed.ciphertext[..split].to_vec();
+        let mut aad = sealed.kem_ct.clone();
+        aad.extend_from_slice(AAD);
+        XChaCha20Poly1305::new(Key::from_slice(&key.0))
+            .decrypt_in_place_detached(
+                XNonce::from_slice(&sealed.nonce),
+                &aad,
+                &mut body,
+                Tag::from_slice(&sealed.ciphertext[split..]),
+            )
+            .map(|()| body)
+    };
+    assert_eq!(decrypt_with(KemAlgorithm::XWing).expect("X-Wing label opens it"), MSG);
+    assert!(decrypt_with(KemAlgorithm::HybridX25519MlKem768).is_err(), "hybrid label must not");
+    assert!(decrypt_with(KemAlgorithm::MlKem768).is_err(), "ML-KEM label must not");
+}
+
+#[test]
+fn an_xwing_box_does_not_open_as_a_hybrid_box_and_the_reverse_fails_too() {
+    let (xk, xbox) = sealed_xwing();
+    let hk = HybridKemKeypair::generate(&mut OsRng).unwrap();
+    let hbox = seal_hybrid(&mut OsRng, &hk.public_key(), CTX, AAD, MSG).unwrap();
+
+    // Controls: each opens with its own function.
+    assert_eq!(open_xwing(&xk, &xbox, CTX, AAD).unwrap().as_slice(), MSG);
+    assert_eq!(open_hybrid(&hk, &hbox, CTX, AAD).unwrap().as_slice(), MSG);
+
+    // Each is refused by the other's function. The algorithm tag differs, so
+    // this is the structural refusal, before any cryptography.
+    assert!(is_structural(&open_hybrid(&hk, &xbox, CTX, AAD).unwrap_err()));
+    assert!(is_structural(&open_xwing(&xk, &hbox, CTX, AAD).unwrap_err()));
+
+    // Relabel the box so the algorithm tag and the 1120-byte length both pass
+    // the structural checks (X-Wing and hybrid v1 ciphertexts are the same
+    // size). It must still fail: the key derivation label and the KEM differ.
+    let mut x_as_h = xbox.clone();
+    x_as_h.kem_algorithm = KemAlgorithm::HybridX25519MlKem768;
+    assert!(is_auth_failure(&open_hybrid(&hk, &x_as_h, CTX, AAD).unwrap_err()));
+    let mut h_as_x = hbox.clone();
+    h_as_x.kem_algorithm = KemAlgorithm::XWing;
+    assert!(is_auth_failure(&open_xwing(&xk, &h_as_x, CTX, AAD).unwrap_err()));
+}
+
+#[test]
+fn xwing_tampering_with_any_part_fails_to_open() {
+    let (kp, sealed) = sealed_xwing();
+    let cases: [(&str, Tamper); 4] = [
+        ("body", |s| s.ciphertext[0] ^= 1),
+        ("tag", |s| {
+            let n = s.ciphertext.len();
+            s.ciphertext[n - 1] ^= 1
+        }),
+        ("nonce", |s| s.nonce[0] ^= 1),
+        ("kem ciphertext", |s| s.kem_ct[0] ^= 1),
+    ];
+    for (what, tamper) in cases {
+        let mut bad = sealed.clone();
+        tamper(&mut bad);
+        let err = open_xwing(&kp, &bad, CTX, AAD).expect_err(what);
+        assert!(is_auth_failure(&err), "{what}: expected SymmetricCipher, got {err:?}");
+    }
+    // The X25519 half of the ciphertext too (the last 32 bytes).
+    let mut bad = sealed.clone();
+    *bad.kem_ct.last_mut().unwrap() ^= 1;
+    assert!(is_auth_failure(&open_xwing(&kp, &bad, CTX, AAD).unwrap_err()));
+    // The untouched box still opens, so the failures above are the tampering.
+    assert_eq!(open_xwing(&kp, &sealed, CTX, AAD).unwrap().as_slice(), MSG);
+}
+
+#[test]
+fn xwing_wrong_context_aad_or_recipient_fails_to_open() {
+    let (kp, sealed) = sealed_xwing();
+    assert!(is_auth_failure(&open_xwing(&kp, &sealed, b"other-protocol", AAD).unwrap_err()));
+    assert!(is_auth_failure(&open_xwing(&kp, &sealed, CTX, b"header: v2").unwrap_err()));
+    let other = XWingKeypair::generate(&mut OsRng).unwrap();
+    assert!(is_auth_failure(&open_xwing(&other, &sealed, CTX, AAD).unwrap_err()));
+    assert_eq!(open_xwing(&kp, &sealed, CTX, AAD).unwrap().as_slice(), MSG);
+}
+
+#[test]
+fn malformed_xwing_boxes_are_rejected_before_any_cryptography() {
+    let (kp, sealed) = sealed_xwing();
+    let mut short_ct = sealed.clone();
+    short_ct.kem_ct.pop();
+    assert!(is_structural(&open_xwing(&kp, &short_ct, CTX, AAD).unwrap_err()));
+    let mut bad_nonce = sealed.clone();
+    bad_nonce.nonce.pop();
+    assert!(is_structural(&open_xwing(&kp, &bad_nonce, CTX, AAD).unwrap_err()));
+    let mut no_tag = sealed.clone();
+    no_tag.ciphertext.truncate(15);
+    assert!(is_structural(&open_xwing(&kp, &no_tag, CTX, AAD).unwrap_err()));
+    assert_eq!(open_xwing(&kp, &sealed, CTX, AAD).unwrap().as_slice(), MSG);
+}
+
+#[test]
+fn xwing_box_survives_a_json_round_trip() {
+    let (kp, sealed) = sealed_xwing();
+    let back = SealedBox::from_json(&sealed.to_json().unwrap()).unwrap();
+    assert_eq!(back, sealed);
+    assert_eq!(open_xwing(&kp, &back, CTX, AAD).unwrap().as_slice(), MSG);
+}
+
+#[test]
+fn xwing_keys_are_separated_from_the_other_algorithms_for_the_same_secret() {
+    let ss = SharedSecret::new((0u8..32).collect());
+    let x = derive_aead_key(&ss, KemAlgorithm::XWing, b"protocol-a").unwrap().0;
+    let h = derive_aead_key(&ss, KemAlgorithm::HybridX25519MlKem768, b"protocol-a").unwrap().0;
+    let m = derive_aead_key(&ss, KemAlgorithm::MlKem768, b"protocol-a").unwrap().0;
+    let x_b = derive_aead_key(&ss, KemAlgorithm::XWing, b"protocol-b").unwrap().0;
+    assert_ne!(x, h);
+    assert_ne!(x, m);
+    assert_ne!(x, x_b);
 }
