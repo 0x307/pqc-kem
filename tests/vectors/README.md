@@ -207,9 +207,25 @@ and both derive the same public key from one seed. Control: flipping one
 byte of `x-wing`'s ciphertext (in the ML-KEM part or in `ct_X`) makes the
 two secrets differ. What this does and doesn't cover: `x-wing` has its own
 key expansion, combiner, byte layout and X25519 (its own X25519 code path,
-`x25519-dalek` 3 like this crate), but its ML-KEM-768 half is the same RustCrypto `ml-kem`
-crate this crate uses, so ML-KEM itself is cross-checked by the NIST ACVP
-vectors above, not by this test.
+`x25519-dalek` 3 like this crate), but its ML-KEM-768 half is the same
+RustCrypto `ml-kem` crate this crate uses, so ML-KEM itself is cross-checked
+by the NIST ACVP vectors above, not by this test.
+
+## `aead_wrap_v1.json` and `aead_wrap_seal_v1.json` — `aead-wrap` vectors
+
+Read by `tests/aead_wrap_tests.rs` (feature `aead-wrap`, not `kat`). Both are
+described field by field in `docs/aead-wrap-format.md`.
+
+- `aead_wrap_v1.json`: `derive_aead_key` (HKDF-SHA256 with the
+  `pqc-kem-aead-wrap-v1` label) for ML-KEM-768 and hybrid v1.
+- `aead_wrap_seal_v1.json`: fixed-randomness vectors for `seal_with_key`
+  (`nonce || ciphertext || tag`, no header) and `seal_xwing` (the X-Wing KEM
+  material is taken from `xwing/xwing.json`, the draft's own vectors), plus
+  the `derive_aead_key` vectors for the `X-Wing` label. Computed with libsodium,
+  the `cryptography` package and Python's standard library, not with this
+  crate. `regenerate-aead-wrap-seal-vectors.py` rebuilds it byte for byte
+  (`python -I tests/vectors/regenerate-aead-wrap-seal-vectors.py`; needs
+  PyNaCl and `cryptography`). A change to a value means the wire bytes changed.
 
 ## Regenerating / updating these vectors
 

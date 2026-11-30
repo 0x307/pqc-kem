@@ -29,6 +29,14 @@ document for what counts as breaking inside `0.x`.
   existing `SealedBox` (`kem_algorithm` is `"x_wing"`, `kem_ct` is the 1120-byte X-Wing
   ciphertext); nothing about existing boxes changes.
 
+- **`tests/vectors/aead_wrap_seal_v1.json`**: fixed-randomness vectors for `seal_with_key` and
+  `seal_xwing`, so another language can reproduce the bytes. The `seal_with_key` vectors come from
+  libsodium. The `seal_xwing` vectors take their KEM material from the X-Wing draft's own published
+  vectors and compute the key and AEAD with Python's standard library, libsodium and
+  `cryptography`. `tests/vectors/regenerate-aead-wrap-seal-vectors.py` rebuilds the file byte for
+  byte. `docs/aead-wrap-format.md` now documents all three outputs (sealed boxes to ML-KEM and
+  hybrid v1, sealed boxes to X-Wing, and the headerless `seal_with_key` bytes) and the vectors.
+
 ### Security
 
 - **`cargo deny` is green again: `x25519-dalek` 2.0.1 to 3.0.0, `curve25519-dalek` to 5.1.0.**

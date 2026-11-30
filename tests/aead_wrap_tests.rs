@@ -641,3 +641,103 @@ fn xwing_keys_are_separated_from_the_other_algorithms_for_the_same_secret() {
     assert_ne!(x, m);
     assert_ne!(x, x_b);
 }
+
+// ── fixed-randomness vectors ────────────────────────────────────────────────
+
+fn seal_vectors() -> serde_json::Value {
+    serde_json::from_str(include_str!("vectors/aead_wrap_seal_v1.json")).expect("seal vector file parses")
+}
+
+/// `seal_with_key` against vectors computed with libsodium: key, nonce (the
+/// RNG's only output), AD and plaintext in, the exact bytes out. A reader in
+/// another language matches these without sharing any code with this crate.
+#[test]
+fn seal_with_key_matches_independent_vectors() {
+    let doc = seal_vectors();
+    let vectors = doc["seal_with_key"]["vectors"].as_array().expect("vectors array");
+    assert!(vectors.len() >= 3, "expected at least 3 vectors, found {}", vectors.len());
+
+    for (i, v) in vectors.iter().enumerate() {
+        let key: [u8; 32] = hex(v["key"].as_str().unwrap()).try_into().expect("32-byte key");
+        let nonce = hex(v["nonce"].as_str().unwrap());
+        let ad = hex(v["ad"].as_str().unwrap());
+        let pt = hex(v["plaintext"].as_str().unwrap());
+        let want = hex(v["sealed"].as_str().unwrap());
+        assert_eq!(nonce.len(), 24, "vector {i}");
+        assert_eq!(want.len(), pt.len() + 40, "vector {i}: the file itself must show plaintext + 40");
+        assert_eq!(&want[..24], &nonce[..], "vector {i}: nonce comes first, nothing before it");
+
+        let mut rng = FixedRng::new(&nonce);
+        let got = seal_with_key(&key, &ad, &pt, &mut rng);
+        assert_eq!(got, want, "vector {i} ({}): seal output differs", v["description"]);
+        assert_eq!(rng.unused(), 0, "vector {i}");
+
+        // And it opens, with the AD it was sealed under and not another.
+        assert_eq!(open_with_key(&key, &ad, &want).unwrap().as_slice(), pt.as_slice(), "vector {i}");
+        let mut other_ad = ad.clone();
+        other_ad.push(0);
+        assert!(open_with_key(&key, &other_ad, &want).is_err(), "vector {i}: wrong AD must fail");
+    }
+}
+
+/// `seal_xwing` against vectors whose KEM material comes from the X-Wing
+/// draft's own published vectors (so the encapsulation is independent) and
+/// whose key derivation and AEAD were computed by Python's standard library,
+/// libsodium and `cryptography`. The RNG supplies the draft's `eseed`
+/// (m, then the X25519 ephemeral) and then the AEAD nonce.
+#[test]
+fn seal_xwing_matches_independent_vectors() {
+    let doc = seal_vectors();
+    let vectors = doc["seal_xwing"]["vectors"].as_array().expect("vectors array");
+    assert!(vectors.len() >= 3, "expected at least 3 vectors, found {}", vectors.len());
+    let mut suites_seen = std::collections::BTreeSet::new();
+
+    for (i, v) in vectors.iter().enumerate() {
+        let seed: [u8; 32] = hex(v["recipient_seed"].as_str().unwrap()).try_into().expect("32-byte seed");
+        let rng_bytes = hex(v["rng"].as_str().unwrap());
+        let suite: AeadSuite = serde_json::from_value(v["suite"].clone()).expect("suite name");
+        suites_seen.insert(format!("{suite:?}"));
+        let ctx = hex(v["context"].as_str().unwrap());
+        let aad = hex(v["aad"].as_str().unwrap());
+        let pt = hex(v["plaintext"].as_str().unwrap());
+        assert_eq!(rng_bytes.len(), 64 + suite.nonce_len(), "vector {i}: eseed then nonce");
+
+        let kp = XWingKeypair::from_seed(&seed);
+        let mut rng = FixedRng::new(&rng_bytes);
+        let sealed = seal_xwing_with_suite(&mut rng, suite, &kp.public_key(), &ctx, &aad, &pt).unwrap();
+        assert_eq!(rng.unused(), 0, "vector {i}: drew a different amount of randomness");
+
+        assert_eq!(sealed.kem_ct, hex(v["kem_ct"].as_str().unwrap()), "vector {i}: kem_ct");
+        assert_eq!(sealed.nonce, hex(v["nonce"].as_str().unwrap()), "vector {i}: nonce");
+        assert_eq!(sealed.ciphertext, hex(v["ciphertext"].as_str().unwrap()), "vector {i}: ciphertext");
+        assert_eq!(serde_json::to_value(&sealed).unwrap(), v["box"], "vector {i}: SealedBox JSON");
+
+        // The shared secret and the AEAD key are the vector's.
+        let ct = pqc_kem::fips203::XWingCiphertext::from_bytes(&sealed.kem_ct).unwrap();
+        let ss = kp.decapsulate(&ct).unwrap();
+        assert_eq!(ss.bytes, hex(v["shared_secret"].as_str().unwrap()), "vector {i}: shared secret");
+        let key = derive_aead_key(&ss, KemAlgorithm::XWing, &ctx).unwrap();
+        assert_eq!(key.0.to_vec(), hex(v["aead_key"].as_str().unwrap()), "vector {i}: AEAD key");
+
+        // A reader that only has the file's JSON object opens it.
+        let from_file = SealedBox::from_json(&v["box"].to_string()).unwrap();
+        assert_eq!(open_xwing(&kp, &from_file, &ctx, &aad).unwrap().as_slice(), pt.as_slice(), "vector {i}");
+        // Control: the same box does not open under another context.
+        assert!(open_xwing(&kp, &from_file, b"another-context", &aad).is_err(), "vector {i}");
+    }
+    assert_eq!(suites_seen.len(), 2, "both suites are covered: {suites_seen:?}");
+}
+
+#[test]
+fn derive_aead_key_matches_independent_xwing_vectors() {
+    let doc = seal_vectors();
+    let vectors = doc["derive_aead_key_xwing"].as_array().expect("vectors array");
+    assert!(vectors.len() >= 3);
+    for (i, v) in vectors.iter().enumerate() {
+        let ss = SharedSecret::new(hex(v["ss"].as_str().unwrap()));
+        assert_eq!(alg_from_name(v["kem_algorithm"].as_str().unwrap()), KemAlgorithm::XWing);
+        let ctx = hex(v["context"].as_str().unwrap());
+        let got = derive_aead_key(&ss, KemAlgorithm::XWing, &ctx).unwrap();
+        assert_eq!(got.0.to_vec(), hex(v["key"].as_str().unwrap()), "vector {i}");
+    }
+}
