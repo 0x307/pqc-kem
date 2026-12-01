@@ -7,7 +7,7 @@ adheres to the breaking-change and deprecation rules in
 [`STABILITY.md`](./STABILITY.md) rather than strict SemVer prior to `1.0.0` — see that
 document for what counts as breaking inside `0.x`.
 
-## [0.3.3-rc.1] - Unreleased
+## [0.3.3-rc.1] - 2026-12-01
 
 A release candidate that only adds API. No existing function, type or wire byte changes: every
 frozen ML-KEM, X25519, hybrid v1, X-Wing and `aead-wrap` vector passes unchanged, and dependents
