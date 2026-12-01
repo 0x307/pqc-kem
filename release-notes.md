@@ -1,4 +1,4 @@
-## pqc-kem v0.3.3-rc.1 (Unreleased)
+## pqc-kem v0.3.3-rc.1 (2026-12-01)
 
 A release candidate that adds API and changes no existing output. Details are in
 [`CHANGELOG.md`](./CHANGELOG.md)'s `[0.3.3-rc.1]` entry, which is the authoritative record.
