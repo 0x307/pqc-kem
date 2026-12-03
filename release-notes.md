@@ -1,4 +1,4 @@
-## pqc-kem v0.3.3 (Unreleased)
+## pqc-kem v0.3.3 (2026-12-03)
 
 The final release of the 0.3.3 line: everything in 0.3.3-rc.1, unchanged, plus one documented
 limitation. Details are in [`CHANGELOG.md`](./CHANGELOG.md)'s `[0.3.3]` entry, which is the

@@ -7,7 +7,7 @@ adheres to the breaking-change and deprecation rules in
 [`STABILITY.md`](./STABILITY.md) rather than strict SemVer prior to `1.0.0` — see that
 document for what counts as breaking inside `0.x`.
 
-## [0.3.3] - Unreleased
+## [0.3.3] - 2026-12-03
 
 The final release of the 0.3.3 line. It contains everything in `0.3.3-rc.1` below, unchanged,
 plus a documented limitation of hybrid v1. It only adds API: every frozen ML-KEM, X25519,
