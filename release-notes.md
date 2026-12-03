@@ -1,3 +1,15 @@
+## pqc-kem v0.3.3 (Unreleased)
+
+The final release of the 0.3.3 line: everything in 0.3.3-rc.1, unchanged, plus one documented
+limitation. Details are in [`CHANGELOG.md`](./CHANGELOG.md)'s `[0.3.3]` entry, which is the
+authoritative record.
+
+- **From rc.1:** `seal_with_key` / `open_with_key` and the X-Wing sealed box (`aead-wrap`), with
+  vectors; `x25519-dalek` 3, clearing RUSTSEC-2026-0620.
+- **Security, documented:** hybrid v1 (the default) does not bind its ciphertext. Flipping bit
+  255 of the X25519 ephemeral gives a different ciphertext with the same key. Not key recovery;
+  sealed boxes are not affected. Use X-Wing for new code. See SECURITY.md.
+
 ## pqc-kem v0.3.3-rc.1 (2026-12-01)
 
 A release candidate that adds API and changes no existing output. Details are in

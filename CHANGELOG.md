@@ -7,6 +7,30 @@ adheres to the breaking-change and deprecation rules in
 [`STABILITY.md`](./STABILITY.md) rather than strict SemVer prior to `1.0.0` — see that
 document for what counts as breaking inside `0.x`.
 
+## [0.3.3] - Unreleased
+
+The final release of the 0.3.3 line. It contains everything in `0.3.3-rc.1` below, unchanged,
+plus a documented limitation of hybrid v1. It only adds API: every frozen ML-KEM, X25519,
+hybrid v1, X-Wing and `aead-wrap` vector passes unchanged.
+
+### Added
+
+- Everything in `[0.3.3-rc.1]`: `aead_wrap::seal_with_key` / `open_with_key`,
+  `seal_xwing` / `seal_xwing_with_suite` / `open_xwing` (feature `aead-wrap`), their vectors and
+  `docs/aead-wrap-format.md`.
+- **`tests/hybrid_v1_encoding.rs`**: shows that a hybrid v1 ciphertext with bit 255 of its X25519
+  ephemeral flipped decapsulates to the same key, and that X-Wing and sealed hybrid boxes do
+  not accept it.
+
+### Security
+
+- **Hybrid v1 does not bind its ciphertext** (documented, not changed). Its KDF takes only the
+  two shared secrets, so a v1 ciphertext is malleable. That is a formal IND-CCA gap, not key
+  recovery, and sealed boxes are not affected. See SECURITY.md, "Known limitation: hybrid v1
+  does not bind its ciphertext", and use X-Wing for new code. A profile that hashes the
+  ciphertexts and keys in is planned for 0.4.
+- From rc.1: `x25519-dalek` 3.0.0 and `curve25519-dalek` 5.1.0, clearing RUSTSEC-2026-0620.
+
 ## [0.3.3-rc.1] - 2026-12-01
 
 A release candidate that only adds API. No existing function, type or wire byte changes: every

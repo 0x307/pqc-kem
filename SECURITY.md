@@ -20,6 +20,36 @@ the one committed number in that posture; everything else is best-effort.
 This project ships `0.x`. Security fixes land on the latest published minor version. Older
 `0.x` minors are not backported to, consistent with the stated stability policy.
 
+## Known limitation: hybrid v1 does not bind its ciphertext
+
+**Affects every release with hybrid profile v1 (`HybridKemKeypair`, `X25519+ML-KEM-768`), the
+default KEM. Found 2026-12-03 in an internal review. Not fixed in 0.3.x; documented here and
+tested in [`tests/hybrid_v1_encoding.rs`](tests/hybrid_v1_encoding.rs).**
+
+Profile v1 derives its key as `HKDF-SHA256(x25519_ss || mlkem_ss, info = "pqc-kem-hybrid-v1")`.
+Neither ciphertext and neither public key goes into the KDF. X-Wing, and the published analyses
+of KEM combiners it follows, hash the X25519 ciphertext and the recipient's X25519 key in,
+because the X25519 shared secret alone does not bind the ciphertext.
+
+The consequence: X25519 ignores bit 255 of a public key (RFC 7748 section 5), so a v1
+ciphertext with that bit of its ephemeral flipped is a **different ciphertext that
+decapsulates to the same key**. The test above shows it. That is a formal IND-CCA gap
+(ciphertext malleability), not key recovery: it does not reveal the key, and the ML-KEM half is
+unaffected.
+
+- **Not affected:** sealed boxes (`seal_hybrid` / `open_hybrid`), because `kem_ct` is in the
+  AEAD's associated data and a changed byte fails to open; X-Wing; ML-KEM used alone.
+- **Affected:** code that calls `HybridKemKeypair::encapsulate` / `decapsulate` directly and
+  relies on a ciphertext being the only one for its key, for example replay detection or
+  de-duplication keyed on the ciphertext, or a protocol that needs an IND-CCA KEM and does not
+  bind the ciphertext anywhere else.
+- **What to do:** use X-Wing (`XWingKeypair`) for new code, or bind the ciphertext bytes into
+  your own transcript or KDF. Rejecting ephemerals with bit 255 set would not close it: points
+  that differ by a small-order component should also give the same X25519 secret under a
+  clamped scalar (not tested here).
+- **The fix** is a new hybrid profile that hashes the ciphertexts and keys in, which changes the
+  wire format. It is planned for 0.4, not 0.3.x.
+
 ## Dependency scanning
 
 Dependencies are scanned with [`cargo-deny`](https://embarkstudios.github.io/cargo-deny/)
