@@ -408,6 +408,14 @@ shared_key = HKDF-SHA256(combined, info="pqc-kem-hybrid-v1", len=32)
 
 The HKDF info string `"pqc-kem-hybrid-v1"` is a domain separator that binds the derived key to this specific construction version.
 
+**What v1 binds, and what it doesn't.** Only the two shared secrets go into the KDF, not the
+ciphertexts or public keys. X-Wing hashes the X25519 ciphertext and key in as well, which is
+what the published analyses of KEM combiners rely on. As a result a v1 ciphertext is malleable:
+flipping bit 255 of its X25519 ephemeral gives a different ciphertext with the same key (tested
+in `tests/hybrid_v1_encoding.rs`). Sealed boxes are not affected, because they put `kem_ct` in
+the AEAD's associated data. Use X-Wing for new code. See
+[SECURITY.md](SECURITY.md#known-limitation-hybrid-v1-does-not-bind-its-ciphertext).
+
 #### `HybridKemKeypair` Methods
 
 | Method | Signature | Description |
