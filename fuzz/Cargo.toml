@@ -1,0 +1,50 @@
+[package]
+name = "pqc-kem-fuzz"
+version = "0.0.0"
+publish = false
+edition = "2021"
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+pqc-kem = { path = "..", features = ["aead-wrap"] }
+
+# Not part of the root crate's workspace, and never published.
+[workspace]
+
+[[bin]]
+name = "aead_open_with_key"
+path = "fuzz_targets/aead_open_with_key.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "aead_open_xwing"
+path = "fuzz_targets/aead_open_xwing.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "aead_open_hybrid"
+path = "fuzz_targets/aead_open_hybrid.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "hybrid_decapsulate"
+path = "fuzz_targets/hybrid_decapsulate.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "xwing_decapsulate"
+path = "fuzz_targets/xwing_decapsulate.rs"
+test = false
+doc = false
+bench = false
