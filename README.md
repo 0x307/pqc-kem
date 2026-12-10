@@ -17,7 +17,7 @@
 
 **Post-quantum Key Encapsulation Mechanisms for Rust and WebAssembly.**
 
-`pqc-kem` is a pure Rust, `no_std`-compatible **library** implementing post-quantum KEM algorithms: ML-KEM-512/768/1024 (NIST FIPS 203) and the recommended Hybrid X25519+ML-KEM-768 construction, plus optional, native-only HQC (NIST 2025) behind a non-default feature — meant to be imported into other builds (`cargo add pqc-kem`), including your own `wasm32-unknown-unknown` project, with zero external C dependencies for the primary ML-KEM and Hybrid KEM paths. It is not itself a standalone artifact (see [Crate layout](#crate-layout) below for the sibling crate that is). Secret key material is zeroized on drop via the `zeroize` crate, and entropy is never hardcoded — callers always supply their own RNG.
+`pqc-kem` is a pure Rust, `no_std`-compatible **library** implementing post-quantum KEM algorithms: ML-KEM-512/768/1024 (NIST FIPS 203) and an opt-in Hybrid X25519+ML-KEM-768 construction (`hybrid` feature), plus optional, native-only HQC (NIST 2025) behind a non-default feature — meant to be imported into other builds (`cargo add pqc-kem`), including your own `wasm32-unknown-unknown` project, with zero external C dependencies for the primary ML-KEM and Hybrid KEM paths. It is not itself a standalone artifact (see [Crate layout](#crate-layout) below for the sibling crate that is). Secret key material is zeroized on drop via the `zeroize` crate, and entropy is never hardcoded — callers always supply their own RNG.
 
 The prebuilt `.wasm` + `.js` + `.d.ts` + `.wit` artifacts for JavaScript/TypeScript consumers (no Rust toolchain required) are produced by the sibling [`pqc-kem-wasm`](./pqc-kem-wasm) crate — see [Crate layout](#crate-layout) and the [JS/TS quickstarts](#quick-start--javascript--typescript-browser) below. All wire types serialize to compact base64url JSON suitable for DID Documents and JWK payloads.
 
@@ -27,13 +27,10 @@ This crate implements several algorithms (see [Algorithm Support](#algorithm-sup
 but they are not all equally recommended. Per [`STABILITY.md`](./STABILITY.md) (this project
 ships `0.x`; breaking changes are governed by that document, not SemVer), the posture is:
 
-- **The stable, recommended surface is the Hybrid X25519+ML-KEM-768 construction**
-  (`fips203::HybridKemKeypair`) — this is [`PRIMARY_ALGORITHM`](src/lib.rs), the identifier
-  string `"X25519+ML-KEM-768"` returned by `primary_algorithm()`/`pqc_kem::PRIMARY_ALGORITHM`.
-  Use this for all new applications unless you have a specific reason not to.
-- **ML-KEM-768 standalone** (`fips203::MlKem768Keypair`) is the recommended *non-hybrid* choice
-  when you need pure post-quantum security with no classical component (e.g. interop with a
-  peer that only speaks FIPS 203) — also default-feature, pure Rust, `no_std`.
+- **ML-KEM-768** (`fips203::MlKem768Keypair`) is the default: pure post-quantum, pure Rust, `no_std`.
+- **Hybrid X25519+ML-KEM-768** (`fips203::HybridKemKeypair`) and X-Wing need the `hybrid` feature,
+  which is **off by default since 0.4.0**. The `PRIMARY_ALGORITHM` constant still names the hybrid.
+  Read the hybrid v1 limitation in [`SECURITY.md`](./SECURITY.md) before using it directly.
 - **ML-KEM-512 and ML-KEM-1024** are provided for completeness (NIST FIPS 203's other two
   parameter sets) — same implementation quality and test coverage as ML-KEM-768, just not the
   recommended default security level for most applications.
@@ -67,7 +64,7 @@ Why two packages instead of one: Cargo's `[lib] crate-type` is unconditional —
 ## What runs today
 
 - ML-KEM-512, ML-KEM-768, ML-KEM-1024 (NIST FIPS 203) — pure Rust, `no_std`-compatible, default features
-- Hybrid X25519+ML-KEM-768 construction (the recommended primary API)
+- Hybrid X25519+ML-KEM-768 construction and X-Wing (`hybrid` feature, off by default)
 - `pqc-kem` itself builds cleanly for `wasm32-unknown-unknown` as an ordinary dependency of your own Rust/wasm-bindgen project — no special feature needed
 - WASM/JS bindings (`WasmHybridKemKeypair`, `WasmMlKem{512,768,1024}Keypair`, and the free functions) and the prebuilt `.wasm` artifact, via the sibling [`pqc-kem-wasm`](./pqc-kem-wasm) crate (see [Crate layout](#crate-layout))
 - Wire types (`KemPublicKey`, `KemCiphertext`, `SharedSecret`, `HybridPublicKey`, `HybridKemCiphertext`) with base64url JSON and multibase (base58btc) encoding, zeroized secret material on drop
@@ -85,12 +82,12 @@ Why two packages instead of one: Cargo's `[lib] crate-type` is unconditional —
 | **ML-KEM-512**             | NIST FIPS 203       | Level 1        | 800 bytes    | 768 bytes    | 32 bytes      | ✅ Yes      | *(default)*   | ✅ Implemented            |
 | **ML-KEM-768**             | NIST FIPS 203       | Level 3        | 1184 bytes   | 1088 bytes   | 32 bytes      | ✅ Yes      | *(default)*   | ✅ Implemented            |
 | **ML-KEM-1024**            | NIST FIPS 203       | Level 5        | 1568 bytes   | 1568 bytes   | 32 bytes      | ✅ Yes      | *(default)*   | ✅ Implemented            |
-| **Hybrid X25519+ML-KEM-768** | FIPS 203 + RFC 7748 | Level 3+     | 1216 bytes   | 1120 bytes   | 32 bytes      | ✅ Yes      | *(default)*   | ✅ Implemented            |
+| **Hybrid X25519+ML-KEM-768** | FIPS 203 + RFC 7748 | Level 3+     | 1216 bytes   | 1120 bytes   | 32 bytes      | ✅ Yes      | `hybrid`    | ✅ Implemented            |
 | **HQC-128**                | NIST 2025           | Level 1        | 2249 bytes   | 4433 bytes   | 32 bytes      | ❌ C FFI    | `hqc`         | ✅ Implemented (via `liboqs`) |
 | **HQC-192**                | NIST 2025           | Level 3        | 4522 bytes   | 8978 bytes   | 32 bytes      | ❌ C FFI    | `hqc`         | ✅ Implemented (via `liboqs`) |
 | **HQC-256**                | NIST 2025           | Level 5        | 7245 bytes   | 14421 bytes  | 32 bytes      | ❌ C FFI    | `hqc`         | ✅ Implemented (via `liboqs`) |
 
-> **Recommended:** Use the **Hybrid X25519+ML-KEM-768** construction for all new applications. It provides security against both classical and quantum adversaries simultaneously.
+> **Since 0.4.0** the default build is ML-KEM only. Add `features = ["hybrid"]` for X25519+ML-KEM-768 or X-Wing.
 >
 > **HQC is real and implemented, but native-only and opt-in.** Enabling `--features hqc` builds a working HQC-128/192/256 implementation via `liboqs` (the `oqs` crate) — requires a C toolchain, `cmake`, and `libclang` (for `bindgen`); not compatible with `wasm32-unknown-unknown`. See [Security Considerations § HQC dependency choice](#why-liboqs-and-not-pqcrypto-hqc) below for why `liboqs` was chosen over `pqcrypto-hqc`.
 >
@@ -125,6 +122,8 @@ provisional) · ❌ Not available (excluded by design or a hard platform constra
 ---
 
 ## Quick Start — Rust
+
+The hybrid examples need `pqc-kem = { version = "0.4", features = ["hybrid"] }`.
 
 ```rust
 use pqc_kem::fips203::HybridKemKeypair;
@@ -343,6 +342,8 @@ await init();
 | Feature      | Default | Description                                                                                   |
 |--------------|---------|-----------------------------------------------------------------------------------------------|
 | `std`        | ✅ Yes  | Enables `std`-dependent trait impls (`sha2/std`, `serde/std`, `zeroize/std`, `ml-kem/getrandom`). Disable for `no_std` targets. |
+| `ml-kem`     | ✅ Yes  | ML-KEM-512/768/1024 (FIPS 203). |
+| `hybrid`     | ❌ No   | X25519+ML-KEM-768 and X-Wing. Adds `x25519-dalek`, `hkdf` and `sha2`. Default before 0.4.0. |
 | `hqc`        | ❌ No   | Enables HQC-128/192/256 via `liboqs` (the `oqs` crate, C FFI). Not WASM-compatible. Requires a C toolchain, `cmake`, and `libclang` (for `bindgen`) — no OpenSSL required with this feature alone. |
 
 > **`hqc` with libclang 22 (Ubuntu 26.04 and newer):** the newest published `oqs-sys`
