@@ -34,6 +34,7 @@ use ml_kem::{
 use rand_core::{CryptoRng, RngCore};
 use sha2::Sha256;
 use x25519_dalek::{PublicKey as X25519PublicKey, StaticSecret};
+use zeroize::{Zeroize, Zeroizing};
 
 use crate::error::{KemError, KemResult};
 use crate::types::{HybridKemCiphertext, HybridPublicKey, KemAlgorithm, KemSecretKey, SharedSecret};
@@ -109,6 +110,15 @@ pub struct HybridKemKeypair {
 
 impl zeroize::ZeroizeOnDrop for HybridKemKeypair {}
 
+impl core::fmt::Debug for HybridKemKeypair {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.debug_struct("HybridKemKeypair")
+            .field("algorithm", &KemAlgorithm::HybridX25519MlKem768)
+            .field("secrets", &"[REDACTED]")
+            .finish()
+    }
+}
+
 impl HybridKemKeypair {
     /// Generate a new hybrid keypair using the provided RNG.
     pub fn generate<R: CryptoRng + RngCore>(rng: &mut R) -> KemResult<Self> {
@@ -116,11 +126,12 @@ impl HybridKemKeypair {
         let x25519_secret = random_static_secret(rng);
         let x25519_public = X25519PublicKey::from(&x25519_secret);
 
-        // Generate ML-KEM-768 keypair via seed
-        let mut seed_bytes = [0u8; 64];
-        rng.fill_bytes(&mut seed_bytes);
-        let seed: Seed = seed_bytes.into();
+        // Generate ML-KEM-768 keypair via zeroizing seed
+        let mut seed_bytes = Zeroizing::new([0u8; 64]);
+        rng.fill_bytes(&mut *seed_bytes);
+        let mut seed: Seed = (*seed_bytes).into();
         let mlkem_dk = DecapsulationKey::<MlKem768>::from_seed(seed);
+        seed.as_mut_slice().zeroize();
         let mlkem_ek = mlkem_dk.encapsulation_key().clone();
 
         Ok(Self {
@@ -179,20 +190,22 @@ impl HybridKemKeypair {
         let mlkem_ek = EncapsulationKey::<MlKem768>::new(&ek_key)
             .map_err(|_| KemError::InvalidKey("ML-KEM-768 public key validation failed".into()))?;
 
-        let mut m = [0u8; 32];
-        rng.fill_bytes(&mut m);
-        let m_arr: ml_kem::B32 = m.into();
-        let (mlkem_ct, mlkem_ss) = mlkem_ek.encapsulate_deterministic(&m_arr);
+        let mut m = Zeroizing::new([0u8; 32]);
+        rng.fill_bytes(&mut *m);
+        let mut m_arr: ml_kem::B32 = (*m).into();
+        let (mlkem_ct, mut mlkem_ss) = mlkem_ek.encapsulate_deterministic(&m_arr);
+        m_arr.as_mut_slice().zeroize();
 
         // ── Step 3: Combine shared secrets via HKDF-SHA256 ───────────────────
-        let mut combined = [0u8; 64];
+        let mut combined = Zeroizing::new([0u8; 64]);
         combined[..32].copy_from_slice(x25519_ss.as_bytes());
         combined[32..].copy_from_slice(mlkem_ss.as_slice());
+        mlkem_ss.as_mut_slice().zeroize();
 
-        let hkdf = Hkdf::<Sha256>::new(None, &combined);
-        let mut shared_key = [0u8; 32];
-        hkdf.expand(HYBRID_KEM_INFO, &mut shared_key)
-            .map_err(|e| KemError::KeyDerivation(format!("{:?}", e)))?;
+        let hkdf = Hkdf::<Sha256>::new(None, &*combined);
+        let mut shared_key = Zeroizing::new([0u8; 32]);
+        hkdf.expand(HYBRID_KEM_INFO, &mut *shared_key)
+            .map_err(|_| KemError::KeyDerivation("HKDF-SHA256 expand failed".into()))?;
 
         // ── Step 4: Build wire types ──────────────────────────────────────────
         let ciphertext = HybridKemCiphertext::new(
@@ -247,17 +260,18 @@ impl HybridKemKeypair {
                 format!("ML-KEM-768 ciphertext must be 1088 bytes, got {}", mlkem_ct_bytes.len())
             ))?;
 
-        let mlkem_ss = self.mlkem_dk.decapsulate(&ct);
+        let mut mlkem_ss = self.mlkem_dk.decapsulate(&ct);
 
         // ── Step 4: Combine shared secrets via HKDF-SHA256 ───────────────────
-        let mut combined = [0u8; 64];
+        let mut combined = Zeroizing::new([0u8; 64]);
         combined[..32].copy_from_slice(x25519_ss.as_bytes());
         combined[32..].copy_from_slice(mlkem_ss.as_slice());
+        mlkem_ss.as_mut_slice().zeroize();
 
-        let hkdf = Hkdf::<Sha256>::new(None, &combined);
-        let mut shared_key = [0u8; 32];
-        hkdf.expand(HYBRID_KEM_INFO, &mut shared_key)
-            .map_err(|e| KemError::KeyDerivation(format!("{:?}", e)))?;
+        let hkdf = Hkdf::<Sha256>::new(None, &*combined);
+        let mut shared_key = Zeroizing::new([0u8; 32]);
+        hkdf.expand(HYBRID_KEM_INFO, &mut *shared_key)
+            .map_err(|_| KemError::KeyDerivation("HKDF-SHA256 expand failed".into()))?;
 
         Ok(SharedSecret::new(shared_key.to_vec()))
     }
@@ -279,12 +293,16 @@ impl HybridKemKeypair {
         let x25519_public = X25519PublicKey::from(&x25519_secret);
 
         // Restore ML-KEM-768 decapsulation key from seed
-        let seed_arr: [u8; 64] = mlkem_secret_bytes.try_into()
-            .map_err(|_| KemError::InvalidKey(
+        if mlkem_secret_bytes.len() != 64 {
+            return Err(KemError::InvalidKey(
                 format!("ML-KEM-768 seed must be 64 bytes, got {}", mlkem_secret_bytes.len())
-            ))?;
-        let seed: Seed = seed_arr.into();
+            ));
+        }
+        let mut seed_arr = Zeroizing::new([0u8; 64]);
+        seed_arr.copy_from_slice(mlkem_secret_bytes);
+        let mut seed: Seed = (*seed_arr).into();
         let mlkem_dk = DecapsulationKey::<MlKem768>::from_seed(seed);
+        seed.as_mut_slice().zeroize();
         let mlkem_ek = mlkem_dk.encapsulation_key().clone();
 
         Ok(Self {
@@ -297,64 +315,20 @@ impl HybridKemKeypair {
 
     /// Returns the X25519 static secret as a zeroizing [`KemSecretKey`]
     /// (32 bytes, algorithm tag [`KemAlgorithm::HybridX25519MlKem768`]).
-    ///
-    /// This is the classical half of the hybrid secret key; see
-    /// [`Self::mlkem_seed`] for the post-quantum half. Replaces the
-    /// deprecated [`Self::x25519_secret_bytes`], which returned a plain
-    /// `[u8; 32]` that was never zeroized on drop.
     pub fn x25519_secret(&self) -> KemSecretKey {
-        KemSecretKey::new(
-            KemAlgorithm::HybridX25519MlKem768,
-            self.x25519_secret.to_bytes().to_vec(),
-        )
+        let raw = Zeroizing::new(self.x25519_secret.to_bytes());
+        KemSecretKey::new(KemAlgorithm::HybridX25519MlKem768, raw.to_vec())
     }
 
     /// Returns the ML-KEM-768 seed (`d ‖ z`, 64 bytes) as a zeroizing
     /// [`KemSecretKey`] (algorithm tag [`KemAlgorithm::MlKem768`]).
-    ///
-    /// Replaces the deprecated [`Self::mlkem_secret_bytes`] (A-Z1
-    /// hardening): instead of silently returning an empty `Vec` if the
-    /// underlying `ml_kem::DecapsulationKey` has no recoverable seed, this
-    /// returns `Err(KemError::Internal(..))`. This cannot happen for
-    /// keypairs constructed via [`Self::generate`] or
-    /// [`Self::from_secret_key_bytes`] (this type's only public
-    /// constructors), both of which build the key via
-    /// `DecapsulationKey::from_seed`.
     pub fn mlkem_seed(&self) -> KemResult<KemSecretKey> {
-        let seed = self.mlkem_dk.to_seed().ok_or_else(|| {
+        let mut seed = self.mlkem_dk.to_seed().ok_or_else(|| {
             KemError::Internal("ML-KEM-768 decapsulation key has no recoverable seed".into())
         })?;
-        Ok(KemSecretKey::new(KemAlgorithm::MlKem768, seed.as_slice().to_vec()))
-    }
-
-    /// Returns the X25519 secret key bytes (32 bytes).
-    ///
-    /// **Warning:** Handle with care — these are raw secret key bytes
-    /// returned as a plain `[u8; 32]`, which is *not* zeroized on drop.
-    #[deprecated(
-        since = "0.3.0",
-        note = "use x25519_secret(), which returns a zeroizing KemSecretKey; removal no earlier than 0.4.0"
-    )]
-    pub fn x25519_secret_bytes(&self) -> [u8; 32] {
-        self.x25519_secret.to_bytes()
-    }
-
-    /// Returns the ML-KEM-768 seed bytes (64 bytes).
-    ///
-    /// **Warning:** Handle with care — these are raw secret key bytes
-    /// returned as a plain `Vec<u8>`, which is *not* zeroized on drop.
-    /// Also note this silently returns an empty `Vec` (rather than an
-    /// error) if the seed is unavailable — kept exactly as in 0.2.x for
-    /// backward compatibility; see [`Self::mlkem_seed`] for the fallible
-    /// replacement.
-    #[deprecated(
-        since = "0.3.0",
-        note = "use mlkem_seed(), which returns Result<KemSecretKey, KemError> and is zeroized on drop; removal no earlier than 0.4.0"
-    )]
-    pub fn mlkem_secret_bytes(&self) -> Vec<u8> {
-        self.mlkem_dk.to_seed()
-            .map(|s| s.as_slice().to_vec())
-            .unwrap_or_default()
+        let sk = KemSecretKey::new(KemAlgorithm::MlKem768, seed.as_slice().to_vec());
+        seed.as_mut_slice().zeroize();
+        Ok(sk)
     }
 
     /// Encode this keypair's secret key material as the canonical **profile
@@ -362,12 +336,14 @@ impl HybridKemKeypair {
     /// `x25519_sk(32) ‖ mlkem_d(32) ‖ mlkem_z(32)`. See
     /// `docs/hybrid-profiles.md`. For storage only — never on the wire.
     pub fn to_secret_bytes(&self) -> KemResult<KemSecretKey> {
-        let seed = self.mlkem_dk.to_seed().ok_or_else(|| {
+        let mut seed = self.mlkem_dk.to_seed().ok_or_else(|| {
             KemError::Internal("ML-KEM-768 decapsulation key has no recoverable seed".into())
         })?;
+        let x_bytes = Zeroizing::new(self.x25519_secret.to_bytes());
         let mut out = Vec::with_capacity(96);
-        out.extend_from_slice(&self.x25519_secret.to_bytes());
+        out.extend_from_slice(&*x_bytes);
         out.extend_from_slice(seed.as_slice());
+        seed.as_mut_slice().zeroize();
         Ok(KemSecretKey::new(KemAlgorithm::HybridX25519MlKem768, out))
     }
 

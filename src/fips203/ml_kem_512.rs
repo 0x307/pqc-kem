@@ -16,6 +16,7 @@ use ml_kem::{
     Seed,
 };
 use rand_core::{CryptoRng, RngCore};
+use zeroize::{Zeroize, Zeroizing};
 
 use crate::error::{KemError, KemResult};
 use crate::types::{KemAlgorithm, KemCiphertext, KemPublicKey, KemSecretKey, SharedSecret};
@@ -33,7 +34,7 @@ use crate::types::{KemAlgorithm, KemCiphertext, KemPublicKey, KemSecretKey, Shar
 /// let (ciphertext, shared_secret) = MlKem512Keypair::encapsulate(&mut OsRng, &pk).unwrap();
 /// let recovered = keypair.decapsulate(&ciphertext).unwrap();
 ///
-/// assert_eq!(shared_secret.bytes, recovered.bytes);
+/// assert_eq!(shared_secret.as_bytes(), recovered.as_bytes());
 /// ```
 ///
 /// # Secret handling
@@ -52,6 +53,15 @@ pub struct MlKem512Keypair {
 
 impl zeroize::ZeroizeOnDrop for MlKem512Keypair {}
 
+impl core::fmt::Debug for MlKem512Keypair {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.debug_struct("MlKem512Keypair")
+            .field("algorithm", &KemAlgorithm::MlKem512)
+            .field("decapsulation_key", &"[REDACTED]")
+            .finish()
+    }
+}
+
 impl MlKem512Keypair {
     /// Generate a new ML-KEM-512 keypair using the provided RNG.
     ///
@@ -59,10 +69,11 @@ impl MlKem512Keypair {
     /// deterministically. This avoids a `rand_core` version conflict between our
     /// public API (`rand_core 0.6`) and ml-kem's internal API (`rand_core 0.10`).
     pub fn generate<R: CryptoRng + RngCore>(rng: &mut R) -> KemResult<Self> {
-        let mut seed_bytes = [0u8; 64];
-        rng.fill_bytes(&mut seed_bytes);
-        let seed: Seed = seed_bytes.into();
+        let mut seed_bytes = Zeroizing::new([0u8; 64]);
+        rng.fill_bytes(&mut *seed_bytes);
+        let mut seed: Seed = (*seed_bytes).into();
         let dk = DecapsulationKey::<MlKem512>::from_seed(seed);
+        seed.as_mut_slice().zeroize();
         let ek = dk.encapsulation_key().clone();
         Ok(Self {
             encapsulation_key: ek,
@@ -106,10 +117,12 @@ impl MlKem512Keypair {
     /// an empty/truncated seed silently — if the underlying
     /// `ml_kem::DecapsulationKey` has no recoverable seed.
     pub fn try_secret_key(&self) -> KemResult<KemSecretKey> {
-        let seed = self.decapsulation_key.to_seed().ok_or_else(|| {
+        let mut seed = self.decapsulation_key.to_seed().ok_or_else(|| {
             KemError::Internal("ML-KEM-512 decapsulation key has no recoverable seed".into())
         })?;
-        Ok(KemSecretKey::new(KemAlgorithm::MlKem512, seed.as_slice().to_vec()))
+        let sk = KemSecretKey::new(KemAlgorithm::MlKem512, seed.as_slice().to_vec());
+        seed.as_mut_slice().zeroize();
+        Ok(sk)
     }
 
     /// Encapsulate to a recipient's ML-KEM-512 public key.
@@ -135,14 +148,17 @@ impl MlKem512Keypair {
             .map_err(|_| KemError::InvalidKey("ML-KEM-512 public key validation failed".into()))?;
 
         // Generate randomness with our RNG, then encapsulate deterministically.
-        let mut m = [0u8; 32];
-        rng.fill_bytes(&mut m);
-        let m_arr: ml_kem::B32 = m.into();
-        let (ct, ss) = ek.encapsulate_deterministic(&m_arr);
+        let mut m = Zeroizing::new([0u8; 32]);
+        rng.fill_bytes(&mut *m);
+        let mut m_arr: ml_kem::B32 = (*m).into();
+        let (ct, mut ss) = ek.encapsulate_deterministic(&m_arr);
+        m_arr.as_mut_slice().zeroize();
+        let out_ss = SharedSecret::new(ss.as_slice().to_vec());
+        ss.as_mut_slice().zeroize();
 
         Ok((
             KemCiphertext::new(KemAlgorithm::MlKem512, ct.as_slice().to_vec()),
-            SharedSecret::new(ss.as_slice().to_vec()),
+            out_ss,
         ))
     }
 
@@ -160,21 +176,27 @@ impl MlKem512Keypair {
                 format!("ML-KEM-512 ciphertext must be 768 bytes, got {}", ct_bytes.len())
             ))?;
 
-        let ss = self.decapsulation_key.decapsulate(&ct);
+        let mut ss = self.decapsulation_key.decapsulate(&ct);
+        let out_ss = SharedSecret::new(ss.as_slice().to_vec());
+        ss.as_mut_slice().zeroize();
 
-        Ok(SharedSecret::new(ss.as_slice().to_vec()))
+        Ok(out_ss)
     }
 
     /// Restore a keypair from a 64-byte seed.
     ///
     /// The seed must be exactly 64 bytes (ML-KEM-512 seed size).
     pub fn from_secret_key_bytes(bytes: &[u8]) -> KemResult<Self> {
-        let seed_arr: [u8; 64] = bytes.try_into()
-            .map_err(|_| KemError::InvalidKey(
+        if bytes.len() != 64 {
+            return Err(KemError::InvalidKey(
                 format!("ML-KEM-512 seed must be 64 bytes, got {}", bytes.len())
-            ))?;
-        let seed: Seed = seed_arr.into();
+            ));
+        }
+        let mut seed_arr = Zeroizing::new([0u8; 64]);
+        seed_arr.copy_from_slice(bytes);
+        let mut seed: Seed = (*seed_arr).into();
         let dk = DecapsulationKey::<MlKem512>::from_seed(seed);
+        seed.as_mut_slice().zeroize();
         let ek = dk.encapsulation_key().clone();
 
         Ok(Self {

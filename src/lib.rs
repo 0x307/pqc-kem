@@ -9,7 +9,7 @@
 //!   - [`fips203::MlKem512Keypair`] — Security Level 1
 //!   - [`fips203::MlKem768Keypair`] — Security Level 3 (recommended)
 //!   - [`fips203::MlKem1024Keypair`] — Security Level 5
-//!   - [`fips203::HybridKemKeypair`] — X25519 + ML-KEM-768 hybrid (primary construction)
+//!   - `fips203::HybridKemKeypair` — X25519 + ML-KEM-768 hybrid (feature `hybrid`, not on by default)
 //!
 //! - **HQC** (NIST 2025) — Code-based alternative, gated behind `hqc` feature.
 //!   Real implementation via `liboqs` (native targets only, not WASM).
@@ -21,26 +21,19 @@
 //! ## Quick Start
 //!
 //! ```rust,no_run
-//! use pqc_kem::fips203::HybridKemKeypair;
+//! use pqc_kem::fips203::MlKem768Keypair;
 //! use rand::rngs::OsRng;
 //!
-//! // Recipient generates keypair
-//! let recipient = HybridKemKeypair::generate(&mut OsRng).unwrap();
+//! // Recipient generates a pure FIPS 203 ML-KEM-768 keypair
+//! let recipient = MlKem768Keypair::generate(&mut OsRng).unwrap();
 //! let pub_key = recipient.public_key();
 //!
 //! // Sender encapsulates
-//! let x25519_pub = pub_key.x25519_bytes().unwrap();
-//! let mlkem_pub = pub_key.mlkem_bytes().unwrap();
-//! let x25519_arr: [u8; 32] = x25519_pub.try_into().unwrap();
-//! let (ciphertext, sender_ss) = HybridKemKeypair::encapsulate(
-//!     &mut OsRng,
-//!     &x25519_arr,
-//!     &mlkem_pub,
-//! ).unwrap();
+//! let (ciphertext, sender_ss) = MlKem768Keypair::encapsulate(&mut OsRng, &pub_key).unwrap();
 //!
 //! // Recipient decapsulates
 //! let recipient_ss = recipient.decapsulate(&ciphertext).unwrap();
-//! assert_eq!(sender_ss.bytes, recipient_ss.bytes);
+//! assert_eq!(sender_ss.as_bytes(), recipient_ss.as_bytes());
 //! ```
 //!
 //! ## WASM Target Support
@@ -143,10 +136,14 @@ pub use types::{
 
 // Primary recommended types — re-exported at crate root for convenience
 pub use fips203::{
-    HybridKemKeypair,
     MlKem512Keypair,
     MlKem768Keypair,
     MlKem1024Keypair,
+};
+
+#[cfg(feature = "hybrid")]
+pub use fips203::{
+    HybridKemKeypair,
     XWingKeypair,
 };
 

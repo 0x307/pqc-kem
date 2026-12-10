@@ -82,7 +82,7 @@ fn their_fixed_exchange(pk: &XWingPublicKey) -> (Vec<u8>, Vec<u8>) {
 
 fn our_decap(ours: &XWingKeypair, ct: &[u8]) -> Vec<u8> {
     let ct = XWingCiphertext::from_bytes(ct).expect("1120-byte X-Wing ciphertext");
-    ours.decapsulate(&ct).expect("decapsulate").bytes.clone()
+    ours.decapsulate(&ct).expect("decapsulate").as_bytes().to_vec()
 }
 
 #[test]
@@ -124,7 +124,7 @@ fn rustcrypto_decapsulates_our_ciphertext() {
         let (ct, our_ss) = XWingKeypair::encapsulate(&mut rng, &pk).expect("encapsulate");
         let their_ct = x_wing::Ciphertext::try_from(ct.to_bytes().as_slice())
             .expect("1120-byte ciphertext");
-        assert_eq!(theirs.decapsulate(&their_ct).to_vec(), our_ss.bytes);
+        assert_eq!(theirs.decapsulate(&their_ct).to_vec(), our_ss.as_bytes());
     }
 }
 

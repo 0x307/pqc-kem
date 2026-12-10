@@ -34,7 +34,7 @@ fn hqc_128_roundtrip() {
     let (ct, sender_ss) = Hqc128Keypair::encapsulate(&mut OsRng, &pk).expect("encapsulate failed");
     let recipient_ss = keypair.decapsulate(&ct).expect("decapsulate failed");
 
-    assert_eq!(sender_ss.bytes, recipient_ss.bytes, "HQC-128: shared secrets must match");
+    assert_eq!(sender_ss.as_bytes(), recipient_ss.as_bytes(), "HQC-128: shared secrets must match");
 }
 
 #[test]
@@ -44,8 +44,8 @@ fn hqc_128_shared_secret_is_32_bytes() {
     let (ct, ss) = Hqc128Keypair::encapsulate(&mut OsRng, &pk).expect("encapsulate failed");
     let recovered = keypair.decapsulate(&ct).expect("decapsulate failed");
 
-    assert_eq!(ss.bytes.len(), 32, "shared secret must be truncated to 32 bytes");
-    assert_eq!(recovered.bytes.len(), 32, "recovered shared secret must be 32 bytes");
+    assert_eq!(ss.as_bytes().len(), 32, "shared secret must be truncated to 32 bytes");
+    assert_eq!(recovered.as_bytes().len(), 32, "recovered shared secret must be 32 bytes");
 }
 
 #[test]
@@ -74,12 +74,12 @@ fn hqc_128_two_encapsulations_differ() {
     let (ct2, ss2) = Hqc128Keypair::encapsulate(&mut OsRng, &pk).expect("encapsulate failed");
 
     assert_ne!(ct1.bytes, ct2.bytes, "two encapsulations must produce different ciphertexts");
-    assert_ne!(ss1.bytes, ss2.bytes, "two encapsulations must produce different shared secrets");
+    assert_ne!(ss1.as_bytes(), ss2.as_bytes(), "two encapsulations must produce different shared secrets");
 
     let recovered1 = keypair.decapsulate(&ct1).expect("decapsulate ct1 failed");
     let recovered2 = keypair.decapsulate(&ct2).expect("decapsulate ct2 failed");
-    assert_eq!(ss1.bytes, recovered1.bytes);
-    assert_eq!(ss2.bytes, recovered2.bytes);
+    assert_eq!(ss1.as_bytes(), recovered1.as_bytes());
+    assert_eq!(ss2.as_bytes(), recovered2.as_bytes());
 }
 
 #[test]
@@ -127,7 +127,7 @@ fn hqc_192_roundtrip() {
     let (ct, sender_ss) = Hqc192Keypair::encapsulate(&mut OsRng, &pk).expect("encapsulate failed");
     let recipient_ss = keypair.decapsulate(&ct).expect("decapsulate failed");
 
-    assert_eq!(sender_ss.bytes, recipient_ss.bytes, "HQC-192: shared secrets must match");
+    assert_eq!(sender_ss.as_bytes(), recipient_ss.as_bytes(), "HQC-192: shared secrets must match");
 }
 
 #[test]
@@ -137,8 +137,8 @@ fn hqc_192_shared_secret_is_32_bytes() {
     let (ct, ss) = Hqc192Keypair::encapsulate(&mut OsRng, &pk).expect("encapsulate failed");
     let recovered = keypair.decapsulate(&ct).expect("decapsulate failed");
 
-    assert_eq!(ss.bytes.len(), 32);
-    assert_eq!(recovered.bytes.len(), 32);
+    assert_eq!(ss.as_bytes().len(), 32);
+    assert_eq!(recovered.as_bytes().len(), 32);
 }
 
 #[test]
@@ -175,7 +175,7 @@ fn hqc_256_roundtrip() {
     let (ct, sender_ss) = Hqc256Keypair::encapsulate(&mut OsRng, &pk).expect("encapsulate failed");
     let recipient_ss = keypair.decapsulate(&ct).expect("decapsulate failed");
 
-    assert_eq!(sender_ss.bytes, recipient_ss.bytes, "HQC-256: shared secrets must match");
+    assert_eq!(sender_ss.as_bytes(), recipient_ss.as_bytes(), "HQC-256: shared secrets must match");
 }
 
 #[test]
@@ -185,8 +185,8 @@ fn hqc_256_shared_secret_is_32_bytes() {
     let (ct, ss) = Hqc256Keypair::encapsulate(&mut OsRng, &pk).expect("encapsulate failed");
     let recovered = keypair.decapsulate(&ct).expect("decapsulate failed");
 
-    assert_eq!(ss.bytes.len(), 32);
-    assert_eq!(recovered.bytes.len(), 32);
+    assert_eq!(ss.as_bytes().len(), 32);
+    assert_eq!(recovered.as_bytes().len(), 32);
 }
 
 #[test]

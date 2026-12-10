@@ -20,11 +20,10 @@
 //!
 //! # Three ways to use it
 //!
-//! **Single-shot sealing** -- [`seal_ml_kem_768`](crate::aead_wrap::seal_ml_kem_768) / [`open_ml_kem_768`](crate::aead_wrap::open_ml_kem_768),
-//! [`seal_hybrid`](crate::aead_wrap::seal_hybrid) / [`open_hybrid`](crate::aead_wrap::open_hybrid) and
-//! [`seal_xwing`](crate::aead_wrap::seal_xwing) / [`open_xwing`](crate::aead_wrap::open_xwing). Each call encapsulates afresh, so every
-//! sealed box has its own one-time AEAD key. XChaCha20-Poly1305 is the default
-//! suite; the `_with_suite` variants choose ChaCha20-Poly1305 instead.
+//! **Single-shot sealing** -- [`seal_ml_kem_768`](crate::aead_wrap::seal_ml_kem_768) / [`open_ml_kem_768`](crate::aead_wrap::open_ml_kem_768)
+//! (plus `seal_hybrid` / `open_hybrid` and `seal_xwing` / `open_xwing` when the `hybrid` feature
+//! is enabled). Each call encapsulates afresh, so every sealed box has its own one-time AEAD key.
+//! XChaCha20-Poly1305 is the default suite; the `_with_suite` variants choose ChaCha20-Poly1305 instead.
 //!
 //! **Your own framing** -- [`derive_aead_key`](crate::aead_wrap::derive_aead_key) alone, for a protocol that keeps
 //! a session key and seals many messages under it (a tunnel, say). That
@@ -83,8 +82,12 @@ use sha2::Sha256;
 use zeroize::{Zeroize, ZeroizeOnDrop, Zeroizing};
 
 use crate::error::{KemError, KemResult};
-use crate::fips203::{HybridKemKeypair, MlKem768Keypair, XWingCiphertext, XWingKeypair, XWingPublicKey};
-use crate::types::{HybridKemCiphertext, HybridPublicKey, KemAlgorithm, KemCiphertext, KemPublicKey, SharedSecret};
+use crate::fips203::MlKem768Keypair;
+#[cfg(feature = "hybrid")]
+use crate::fips203::{HybridKemKeypair, XWingCiphertext, XWingKeypair, XWingPublicKey};
+#[cfg(feature = "hybrid")]
+use crate::types::{HybridKemCiphertext, HybridPublicKey};
+use crate::types::{KemAlgorithm, KemCiphertext, KemPublicKey, SharedSecret};
 
 /// Domain-separation label for the key derivation. Bump the suffix on any
 /// change to the derivation; old and new keys must never coincide.
@@ -124,9 +127,23 @@ impl AeadSuite {
     }
 }
 
-/// A 32-byte AEAD key, zeroized on drop.
+/// A 32-byte AEAD key, zeroized on drop and redacted in `Debug`.
 #[derive(Zeroize, ZeroizeOnDrop)]
-pub struct AeadKey(pub [u8; 32]);
+pub struct AeadKey([u8; 32]);
+
+impl AeadKey {
+    /// Borrow the raw 32-byte key slice.
+    #[inline]
+    pub fn as_bytes(&self) -> &[u8; 32] {
+        &self.0
+    }
+}
+
+impl core::fmt::Debug for AeadKey {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.write_str("AeadKey([REDACTED 32 bytes])")
+    }
+}
 
 /// A payload sealed to a KEM public key.
 ///
@@ -189,7 +206,7 @@ pub fn derive_aead_key(ss: &SharedSecret, kem_algorithm: KemAlgorithm, context: 
     info.extend_from_slice(context);
 
     let mut okm = [0u8; 32];
-    Hkdf::<Sha256>::new(None, &ss.bytes)
+    Hkdf::<Sha256>::new(None, ss.as_bytes())
         .expand(&info, &mut okm)
         .map_err(|_| KemError::KeyDerivation("HKDF-SHA256 expand failed".into()))?;
     let key = AeadKey(okm);
@@ -238,7 +255,8 @@ pub fn open_ml_kem_768(
 }
 
 /// Seal to a hybrid (X25519 + ML-KEM-768, profile v1) public key with the
-/// default suite, XChaCha20-Poly1305.
+/// default suite, XChaCha20-Poly1305. Requires the `hybrid` feature.
+#[cfg(feature = "hybrid")]
 pub fn seal_hybrid<R: CryptoRng + RngCore>(
     rng: &mut R,
     recipient: &HybridPublicKey,
@@ -249,7 +267,8 @@ pub fn seal_hybrid<R: CryptoRng + RngCore>(
     seal_hybrid_with_suite(rng, AeadSuite::XChaCha20Poly1305, recipient, context, aad, plaintext)
 }
 
-/// Seal to a hybrid public key with a chosen suite.
+/// Seal to a hybrid public key with a chosen suite. Requires the `hybrid` feature.
+#[cfg(feature = "hybrid")]
 pub fn seal_hybrid_with_suite<R: CryptoRng + RngCore>(
     rng: &mut R,
     suite: AeadSuite,
@@ -264,7 +283,8 @@ pub fn seal_hybrid_with_suite<R: CryptoRng + RngCore>(
     seal_box(rng, suite, &key, KemAlgorithm::HybridX25519MlKem768, kem_ct, aad, plaintext)
 }
 
-/// Open a box sealed to this hybrid keypair.
+/// Open a box sealed to this hybrid keypair. Requires the `hybrid` feature.
+#[cfg(feature = "hybrid")]
 pub fn open_hybrid(
     keypair: &HybridKemKeypair,
     sealed: &SealedBox,
@@ -279,13 +299,8 @@ pub fn open_hybrid(
 }
 
 /// Seal to an X-Wing public key (`draft-connolly-cfrg-xwing-kem`, profile v2)
-/// with the default suite, XChaCha20-Poly1305.
-///
-/// The same shape as [`seal_hybrid`], for the X-Wing KEM instead of hybrid
-/// profile v1: encapsulate to `recipient`, derive the AEAD key with
-/// [`derive_aead_key`] under [`KemAlgorithm::XWing`], and seal with the
-/// encapsulation as part of the authenticated data. The two profiles' boxes
-/// do not open with each other's functions.
+/// with the default suite, XChaCha20-Poly1305. Requires the `hybrid` feature.
+#[cfg(feature = "hybrid")]
 pub fn seal_xwing<R: CryptoRng + RngCore>(
     rng: &mut R,
     recipient: &XWingPublicKey,
@@ -296,7 +311,8 @@ pub fn seal_xwing<R: CryptoRng + RngCore>(
     seal_xwing_with_suite(rng, AeadSuite::XChaCha20Poly1305, recipient, context, aad, plaintext)
 }
 
-/// Seal to an X-Wing public key with a chosen suite.
+/// Seal to an X-Wing public key with a chosen suite. Requires the `hybrid` feature.
+#[cfg(feature = "hybrid")]
 pub fn seal_xwing_with_suite<R: CryptoRng + RngCore>(
     rng: &mut R,
     suite: AeadSuite,
@@ -311,7 +327,8 @@ pub fn seal_xwing_with_suite<R: CryptoRng + RngCore>(
     seal_box(rng, suite, &key, KemAlgorithm::XWing, ct.to_bytes(), aad, plaintext)
 }
 
-/// Open a box sealed to this X-Wing keypair.
+/// Open a box sealed to this X-Wing keypair. Requires the `hybrid` feature.
+#[cfg(feature = "hybrid")]
 pub fn open_xwing(
     keypair: &XWingKeypair,
     sealed: &SealedBox,

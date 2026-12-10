@@ -30,7 +30,9 @@
 use criterion::{criterion_group, criterion_main, Criterion};
 use rand::{rngs::StdRng, SeedableRng};
 
-use pqc_kem::{HybridKemKeypair, MlKem1024Keypair, MlKem512Keypair, MlKem768Keypair, XWingKeypair};
+use pqc_kem::{MlKem1024Keypair, MlKem512Keypair, MlKem768Keypair};
+#[cfg(feature = "hybrid")]
+use pqc_kem::{HybridKemKeypair, XWingKeypair};
 
 /// Record which features this binary was *compiled* with, for the report
 /// generator to read.
@@ -49,6 +51,7 @@ fn write_run_manifest() {
     use std::io::Write;
 
     let features: Vec<&str> = [
+        cfg!(feature = "hybrid").then_some("hybrid"),
         cfg!(feature = "hqc").then_some("hqc"),
         cfg!(feature = "kat").then_some("kat"),
     ]
@@ -158,6 +161,7 @@ fn ml_kem(c: &mut Criterion) {
 /// **This group contains classical cryptography**, deliberately: a hybrid is
 /// secure if *either* component holds, which for key exchange hedges against
 /// a recorded session being decrypted later if ML-KEM ever falls.
+#[cfg(feature = "hybrid")]
 fn hybrid_v1(c: &mut Criterion) {
     let mut group = c.benchmark_group("hybrid-v1-x25519-ml-kem-768");
     let mut rng = seeded_rng();
@@ -191,6 +195,7 @@ fn hybrid_v1(c: &mut Criterion) {
 /// 32-byte seed with SHAKE-256, so its keygen and decapsulation do work v1's
 /// do not. The v1-versus-v2 difference is what a new deployment choosing
 /// between them actually pays.
+#[cfg(feature = "hybrid")]
 fn hybrid_v2_xwing(c: &mut Criterion) {
     let mut group = c.benchmark_group("hybrid-v2-xwing");
     let mut rng = seeded_rng();
@@ -242,10 +247,16 @@ fn hqc(c: &mut Criterion) {
 // empty function. The generator reads which features the binary was built
 // with from the run manifest, so an absent HQC group is reported as "not
 // measured in this run" instead of the table silently lacking rows.
-#[cfg(feature = "hqc")]
+#[cfg(all(feature = "hybrid", feature = "hqc"))]
 criterion_group!(kem, ml_kem, hybrid_v1, hybrid_v2_xwing, hqc);
 
-#[cfg(not(feature = "hqc"))]
+#[cfg(all(feature = "hybrid", not(feature = "hqc")))]
 criterion_group!(kem, ml_kem, hybrid_v1, hybrid_v2_xwing);
+
+#[cfg(all(not(feature = "hybrid"), feature = "hqc"))]
+criterion_group!(kem, ml_kem, hqc);
+
+#[cfg(all(not(feature = "hybrid"), not(feature = "hqc")))]
+criterion_group!(kem, ml_kem);
 
 criterion_main!(kem);

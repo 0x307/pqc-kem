@@ -19,8 +19,8 @@ fn xwing_roundtrip() {
     let (ct, sender_ss) = XWingKeypair::encapsulate(&mut OsRng, &pk).expect("encapsulate failed");
     let recipient_ss = recipient.decapsulate(&ct).expect("decapsulate failed");
 
-    assert_eq!(sender_ss.bytes, recipient_ss.bytes, "X-Wing: shared secrets must match");
-    assert_eq!(sender_ss.bytes.len(), 32, "shared secret must be 32 bytes");
+    assert_eq!(sender_ss.as_bytes(), recipient_ss.as_bytes(), "X-Wing: shared secrets must match");
+    assert_eq!(sender_ss.as_bytes().len(), 32, "shared secret must be 32 bytes");
 }
 
 #[test]
@@ -32,7 +32,7 @@ fn xwing_two_encapsulations_differ() {
     let (ct2, ss2) = XWingKeypair::encapsulate(&mut OsRng, &pk).expect("encapsulate 2 failed");
 
     assert_ne!(ct1.0, ct2.0, "two encapsulations must produce different ciphertexts");
-    assert_ne!(ss1.bytes, ss2.bytes, "two encapsulations must produce different shared secrets");
+    assert_ne!(ss1.as_bytes(), ss2.as_bytes(), "two encapsulations must produce different shared secrets");
 }
 
 #[test]
@@ -41,8 +41,8 @@ fn xwing_from_seed_is_deterministic() {
     let kp1 = XWingKeypair::from_seed(&seed);
     let kp2 = XWingKeypair::from_seed(&seed);
     assert_eq!(kp1.public_key(), kp2.public_key(), "from_seed must be deterministic");
-    assert_eq!(kp1.seed().bytes, kp2.seed().bytes);
-    assert_eq!(kp1.seed().bytes, seed.to_vec());
+    assert_eq!(kp1.seed().as_bytes(), kp2.seed().as_bytes());
+    assert_eq!(kp1.seed().as_bytes(), seed.as_slice());
 }
 
 // ── Byte round-trips ──────────────────────────────────────────────────────────
@@ -71,7 +71,7 @@ fn xwing_ciphertext_bytes_roundtrip() {
     assert_eq!(restored, ct, "ciphertext byte round-trip must be lossless");
 
     let recovered = kp.decapsulate(&restored).expect("decapsulate (restored ct) failed");
-    assert_eq!(sender_ss.bytes, recovered.bytes);
+    assert_eq!(sender_ss.as_bytes(), recovered.as_bytes());
 }
 
 #[test]
@@ -118,7 +118,7 @@ fn v1_ciphertext_bytes_fed_into_xwing_decaps_does_not_panic() {
     let xwing_ct = XWingCiphertext::from_bytes(&v1_ct_bytes).expect("length matches (1120), decode succeeds");
     let result = xwing_recipient.decapsulate(&xwing_ct);
     match result {
-        Ok(ss) => assert_eq!(ss.bytes.len(), 32),
+        Ok(ss) => assert_eq!(ss.as_bytes().len(), 32),
         Err(_) => { /* also acceptable */ }
     }
 }
@@ -137,7 +137,7 @@ fn xwing_ciphertext_bytes_fed_into_v1_decaps_does_not_panic() {
     let v1_ct = HybridKemCiphertext::from_bytes(&xwing_ct_bytes).expect("length matches (1120), decode succeeds");
     let result = v1_recipient.decapsulate(&v1_ct);
     match result {
-        Ok(ss) => assert_eq!(ss.bytes.len(), 32),
+        Ok(ss) => assert_eq!(ss.as_bytes().len(), 32),
         Err(_) => { /* also acceptable */ }
     }
 }

@@ -81,16 +81,16 @@ fn hybrid_v1_keygen_encaps_decaps_kat() {
         let (ct, ss) = HybridKemKeypair::encapsulate_deterministic(&pk, &eph_x25519_sk, &m)
             .unwrap_or_else(|e| panic!("vector {i}: encapsulate_deterministic failed: {e}"));
         assert_eq!(ct.to_bytes().unwrap(), expected_ct, "vector {i}: ciphertext mismatch");
-        assert_eq!(ss.bytes, expected_ss, "vector {i}: encaps shared secret mismatch");
+        assert_eq!(ss.as_bytes(), expected_ss, "vector {i}: encaps shared secret mismatch");
 
         let ss_dec = keypair.decapsulate(&ct)
             .unwrap_or_else(|e| panic!("vector {i}: decapsulate failed: {e}"));
-        assert_eq!(ss_dec.bytes, expected_ss, "vector {i}: decaps shared secret mismatch");
+        assert_eq!(ss_dec.as_bytes(), expected_ss, "vector {i}: decaps shared secret mismatch");
 
         // Secret-key byte round-trip (to_secret_bytes/from_secret_bytes, §2 API).
-        let sk_bytes = keypair.to_secret_bytes().expect("to_secret_bytes").bytes.clone();
-        assert_eq!(sk_bytes.len(), 96, "vector {i}: v1 secret key must be 96 bytes");
-        let restored = HybridKemKeypair::from_secret_bytes(&sk_bytes).expect("from_secret_bytes");
+        let sk_bytes = keypair.to_secret_bytes().expect("to_secret_bytes");
+        assert_eq!(sk_bytes.as_bytes().len(), 96, "vector {i}: v1 secret key must be 96 bytes");
+        let restored = HybridKemKeypair::from_secret_bytes(sk_bytes.as_bytes()).expect("from_secret_bytes");
         assert_eq!(restored.public_key(), pk, "vector {i}: from_secret_bytes round-trip must preserve public key");
     }
 
@@ -207,5 +207,5 @@ fn encapsulate_deterministic_refuses_low_order_recipient_key() {
     let (ct, ss) = HybridKemKeypair::encapsulate_deterministic(&keypair.public_key(), &eph, &m)
         .expect("honest key still encapsulates");
     assert_eq!(ct.to_bytes().unwrap(), hex_to_bytes(&v.ct));
-    assert_eq!(ss.bytes, hex_to_bytes(&v.ss));
+    assert_eq!(ss.as_bytes(), hex_to_bytes(&v.ss));
 }

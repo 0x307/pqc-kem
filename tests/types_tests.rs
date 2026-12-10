@@ -52,22 +52,9 @@ fn kem_algorithm_as_str_hqc256() {
     assert_eq!(KemAlgorithm::Hqc256.as_str(), "HQC-256");
 }
 
-#[test]
-#[allow(deprecated)] // KemAlgorithm::Bike deprecated since 0.3.0, removed in 0.4.0
-fn kem_algorithm_as_str_bike() {
-    assert_eq!(KemAlgorithm::Bike.as_str(), "BIKE");
-}
-
-#[test]
-#[allow(deprecated)] // KemAlgorithm::ClassicMceliece deprecated since 0.3.0, removed in 0.4.0
-fn kem_algorithm_as_str_classic_mceliece() {
-    assert_eq!(KemAlgorithm::ClassicMceliece.as_str(), "Classic-McEliece");
-}
-
 // ── KemAlgorithm size methods ─────────────────────────────────────────────────
 
 #[test]
-#[allow(deprecated)] // KemAlgorithm::{Bike,ClassicMceliece} deprecated since 0.3.0, removed in 0.4.0
 fn kem_algorithm_public_key_sizes() {
     assert_eq!(KemAlgorithm::MlKem512.public_key_size(), 800);
     assert_eq!(KemAlgorithm::MlKem768.public_key_size(), 1184);
@@ -76,33 +63,20 @@ fn kem_algorithm_public_key_sizes() {
     assert_eq!(KemAlgorithm::Hqc128.public_key_size(), 2249);
     assert_eq!(KemAlgorithm::Hqc192.public_key_size(), 4522);
     assert_eq!(KemAlgorithm::Hqc256.public_key_size(), 7245);
-    // BIKE and McEliece are variable (0). Both variants are deprecated since
-    // 0.3.0 (never implemented; removed in 0.4.0) but still round-trip.
-    assert_eq!(KemAlgorithm::Bike.public_key_size(), 0);
-    assert_eq!(KemAlgorithm::ClassicMceliece.public_key_size(), 0);
 }
 
 #[test]
-#[allow(deprecated)] // KemAlgorithm::{Bike,ClassicMceliece} deprecated since 0.3.0, removed in 0.4.0
 fn kem_algorithm_ciphertext_sizes() {
     assert_eq!(KemAlgorithm::MlKem512.ciphertext_size(), 768);
     assert_eq!(KemAlgorithm::MlKem768.ciphertext_size(), 1088);
     assert_eq!(KemAlgorithm::MlKem1024.ciphertext_size(), 1568);
     assert_eq!(KemAlgorithm::HybridX25519MlKem768.ciphertext_size(), 32 + 1088); // 1120
-    // HQC-128/256 corrected from 4481/14469 to 4433/14421 during the real
-    // HQC implementation pass (P2/alpha-001) -- verified live against both
-    // `pqcrypto-hqc` 0.2.2 and `liboqs` 0.13.0 (independent implementations
-    // of the same NIST submission, which agree). HQC-192 was already
-    // correct. See src/hqc/mod.rs module docs for the full explanation.
     assert_eq!(KemAlgorithm::Hqc128.ciphertext_size(), 4433);
     assert_eq!(KemAlgorithm::Hqc192.ciphertext_size(), 8978);
     assert_eq!(KemAlgorithm::Hqc256.ciphertext_size(), 14421);
-    assert_eq!(KemAlgorithm::Bike.ciphertext_size(), 0);
-    assert_eq!(KemAlgorithm::ClassicMceliece.ciphertext_size(), 0);
 }
 
 #[test]
-#[allow(deprecated)] // KemAlgorithm::{Bike,ClassicMceliece} deprecated since 0.3.0, removed in 0.4.0
 fn kem_algorithm_shared_secret_size_always_32() {
     // All algorithms return 32 bytes for the shared secret
     let algos = [
@@ -110,11 +84,10 @@ fn kem_algorithm_shared_secret_size_always_32() {
         KemAlgorithm::MlKem768,
         KemAlgorithm::MlKem1024,
         KemAlgorithm::HybridX25519MlKem768,
+        KemAlgorithm::XWing,
         KemAlgorithm::Hqc128,
         KemAlgorithm::Hqc192,
         KemAlgorithm::Hqc256,
-        KemAlgorithm::Bike,
-        KemAlgorithm::ClassicMceliece,
     ];
     for algo in &algos {
         assert_eq!(algo.shared_secret_size(), 32, "{} shared secret must be 32 bytes", algo.as_str());
@@ -228,7 +201,7 @@ fn kem_ciphertext_json_roundtrip() {
 fn shared_secret_as_32_bytes() {
     let ss = SharedSecret::new(vec![0xAA_u8; 32]);
     let arr = ss.as_32_bytes().expect("as_32_bytes failed");
-    assert_eq!(arr, [0xAA_u8; 32]);
+    assert_eq!(*arr, [0xAA_u8; 32]);
 }
 
 #[test]

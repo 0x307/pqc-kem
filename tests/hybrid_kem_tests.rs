@@ -28,7 +28,7 @@ fn hybrid_kem_roundtrip() {
     let recipient_ss = recipient.decapsulate(&ct).expect("decapsulate failed");
 
     assert_eq!(
-        sender_ss.bytes, recipient_ss.bytes,
+        sender_ss.as_bytes(), recipient_ss.as_bytes(),
         "hybrid KEM: shared secrets must match"
     );
 }
@@ -43,8 +43,8 @@ fn hybrid_kem_shared_secret_is_32_bytes() {
         .expect("encapsulate failed");
     let recovered = recipient.decapsulate(&ct).expect("decapsulate failed");
 
-    assert_eq!(ss.bytes.len(), 32, "shared secret must be 32 bytes");
-    assert_eq!(recovered.bytes.len(), 32, "recovered shared secret must be 32 bytes");
+    assert_eq!(ss.as_bytes().len(), 32, "shared secret must be 32 bytes");
+    assert_eq!(recovered.as_bytes().len(), 32, "recovered shared secret must be 32 bytes");
 }
 
 // ── encapsulate_to() convenience method ──────────────────────────────────────
@@ -60,7 +60,7 @@ fn hybrid_kem_encapsulate_to_roundtrip() {
     let recipient_ss = recipient.decapsulate(&ct).expect("decapsulate failed");
 
     assert_eq!(
-        sender_ss.bytes, recipient_ss.bytes,
+        sender_ss.as_bytes(), recipient_ss.as_bytes(),
         "encapsulate_to: shared secrets must match"
     );
 }
@@ -84,8 +84,8 @@ fn hybrid_kem_encapsulate_to_matches_encapsulate() {
     let recovered_via_to = recipient.decapsulate(&ct_via_to).expect("decapsulate via_to failed");
     let recovered_direct = recipient.decapsulate(&ct_direct).expect("decapsulate direct failed");
 
-    assert_eq!(ss_via_to.bytes, recovered_via_to.bytes, "encapsulate_to roundtrip");
-    assert_eq!(ss_direct.bytes, recovered_direct.bytes, "encapsulate direct roundtrip");
+    assert_eq!(ss_via_to.as_bytes(), recovered_via_to.as_bytes(), "encapsulate_to roundtrip");
+    assert_eq!(ss_direct.as_bytes(), recovered_direct.as_bytes(), "encapsulate direct roundtrip");
 }
 
 // ── Randomness: different encapsulations produce different outputs ─────────────
@@ -118,7 +118,7 @@ fn hybrid_kem_two_encapsulations_produce_different_shared_secrets() {
         .expect("encapsulate 2 failed");
 
     assert_ne!(
-        ss1.bytes, ss2.bytes,
+        ss1.as_bytes(), ss2.as_bytes(),
         "two encapsulations must produce different shared secrets"
     );
 }
@@ -252,7 +252,7 @@ fn hybrid_ciphertext_deserialized_still_decapsulates() {
     let recipient_ss = recipient.decapsulate(&ct_restored).expect("decapsulate failed");
 
     assert_eq!(
-        sender_ss.bytes, recipient_ss.bytes,
+        sender_ss.as_bytes(), recipient_ss.as_bytes(),
         "deserialized ciphertext must still decapsulate correctly"
     );
 }
@@ -260,17 +260,16 @@ fn hybrid_ciphertext_deserialized_still_decapsulates() {
 // ── Secret key serialization roundtrip ───────────────────────────────────────
 
 #[test]
-#[allow(deprecated)] // x25519_secret_bytes/mlkem_secret_bytes deprecated since 0.3.0 — see tests/zeroize_tests.rs for the replacement accessors
 fn hybrid_kem_secret_key_serialization_roundtrip() {
     let keypair = HybridKemKeypair::generate(&mut OsRng).expect("keygen failed");
 
-    let x25519_secret = keypair.x25519_secret_bytes();
-    let mlkem_secret = keypair.mlkem_secret_bytes();
+    let x25519_secret = keypair.x25519_secret();
+    let mlkem_secret = keypair.mlkem_seed().expect("mlkem_seed failed");
 
-    assert_eq!(x25519_secret.len(), 32, "X25519 secret must be 32 bytes");
-    assert_eq!(mlkem_secret.len(), 64, "ML-KEM-768 seed must be 64 bytes");
+    assert_eq!(x25519_secret.as_bytes().len(), 32, "X25519 secret must be 32 bytes");
+    assert_eq!(mlkem_secret.as_bytes().len(), 64, "ML-KEM-768 seed must be 64 bytes");
 
-    let restored = HybridKemKeypair::from_secret_key_bytes(&x25519_secret, &mlkem_secret)
+    let restored = HybridKemKeypair::from_secret_key_bytes(x25519_secret.as_bytes(), mlkem_secret.as_bytes())
         .expect("from_secret_key_bytes failed");
 
     // Restored keypair must have the same public key
@@ -287,7 +286,7 @@ fn hybrid_kem_secret_key_serialization_roundtrip() {
     let recovered = restored.decapsulate(&ct).expect("decapsulate with restored keypair failed");
 
     assert_eq!(
-        sender_ss.bytes, recovered.bytes,
+        sender_ss.as_bytes(), recovered.as_bytes(),
         "restored keypair must recover same shared secret"
     );
 }
@@ -322,7 +321,7 @@ fn hybrid_ciphertext_v1_to_bytes_from_bytes_roundtrip() {
     assert_eq!(ct, restored, "v1 ciphertext byte round-trip must be lossless");
 
     let recovered = recipient.decapsulate(&restored).expect("decapsulate (restored ct) failed");
-    assert_eq!(sender_ss.bytes, recovered.bytes);
+    assert_eq!(sender_ss.as_bytes(), recovered.as_bytes());
 }
 
 #[test]
@@ -343,16 +342,16 @@ fn hybrid_ciphertext_v1_from_bytes_wrong_length_rejected() {
 fn hybrid_v1_secret_bytes_roundtrip() {
     let keypair = HybridKemKeypair::generate(&mut OsRng).expect("keygen failed");
     let sk = keypair.to_secret_bytes().expect("to_secret_bytes failed");
-    assert_eq!(sk.bytes.len(), 96, "v1 secret key must be 96 bytes (x25519_sk ‖ d ‖ z)");
+    assert_eq!(sk.as_bytes().len(), 96, "v1 secret key must be 96 bytes (x25519_sk ‖ d ‖ z)");
 
-    let restored = HybridKemKeypair::from_secret_bytes(&sk.bytes).expect("from_secret_bytes failed");
+    let restored = HybridKemKeypair::from_secret_bytes(sk.as_bytes()).expect("from_secret_bytes failed");
     assert_eq!(keypair.public_key(), restored.public_key());
 
     let pub_key = keypair.public_key();
     let (ct, sender_ss) = HybridKemKeypair::encapsulate_to(&mut OsRng, &pub_key)
         .expect("encapsulate failed");
     let recovered = restored.decapsulate(&ct).expect("decapsulate with restored keypair failed");
-    assert_eq!(sender_ss.bytes, recovered.bytes);
+    assert_eq!(sender_ss.as_bytes(), recovered.as_bytes());
 }
 
 #[test]
@@ -485,6 +484,6 @@ fn normal_keypairs_still_round_trip_after_low_order_check() {
             &ct.x25519_bytes().expect("x25519 bytes"),
             &ct.mlkem_bytes().expect("mlkem bytes"),
         );
-        assert_eq!(recipient.decapsulate(&rebuilt).expect("decapsulate").bytes, sender_ss.bytes);
+        assert_eq!(recipient.decapsulate(&rebuilt).expect("decapsulate").as_bytes(), sender_ss.as_bytes());
     }
 }

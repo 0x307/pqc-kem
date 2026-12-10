@@ -24,7 +24,7 @@ fn ml_kem_512_roundtrip() {
     let recipient_ss = keypair.decapsulate(&ct).expect("decapsulate failed");
 
     assert_eq!(
-        sender_ss.bytes, recipient_ss.bytes,
+        sender_ss.as_bytes(), recipient_ss.as_bytes(),
         "ML-KEM-512: shared secrets must match"
     );
 }
@@ -36,8 +36,8 @@ fn ml_kem_512_shared_secret_is_32_bytes() {
     let (ct, ss) = MlKem512Keypair::encapsulate(&mut OsRng, &pk).expect("encapsulate failed");
     let recovered = keypair.decapsulate(&ct).expect("decapsulate failed");
 
-    assert_eq!(ss.bytes.len(), 32, "shared secret must be 32 bytes");
-    assert_eq!(recovered.bytes.len(), 32, "recovered shared secret must be 32 bytes");
+    assert_eq!(ss.as_bytes().len(), 32, "shared secret must be 32 bytes");
+    assert_eq!(recovered.as_bytes().len(), 32, "recovered shared secret must be 32 bytes");
 }
 
 #[test]
@@ -56,11 +56,11 @@ fn ml_kem_512_wrong_ciphertext_implicit_rejection() {
 
     // The two ciphertexts should produce different shared secrets
     assert_ne!(
-        recovered_from_ct1.bytes, recovered_from_ct2.bytes,
+        recovered_from_ct1.as_bytes(), recovered_from_ct2.as_bytes(),
         "different ciphertexts must produce different shared secrets"
     );
     assert_eq!(
-        ss1.bytes, recovered_from_ct1.bytes,
+        ss1.as_bytes(), recovered_from_ct1.as_bytes(),
         "ct1 shared secret must match"
     );
 }
@@ -105,10 +105,10 @@ fn ml_kem_512_secret_key_serialization_roundtrip() {
     let sk = keypair.secret_key();
 
     // The seed is 64 bytes
-    assert_eq!(sk.bytes.len(), 64, "ML-KEM-512 seed must be 64 bytes");
+    assert_eq!(sk.as_bytes().len(), 64, "ML-KEM-512 seed must be 64 bytes");
 
     // Restore keypair from seed
-    let restored = MlKem512Keypair::from_secret_key_bytes(&sk.bytes)
+    let restored = MlKem512Keypair::from_secret_key_bytes(sk.as_bytes())
         .expect("from_secret_key_bytes failed");
 
     // The restored keypair must produce the same public key
@@ -123,7 +123,7 @@ fn ml_kem_512_secret_key_serialization_roundtrip() {
     let (ct, sender_ss) = MlKem512Keypair::encapsulate(&mut OsRng, &pk)
         .expect("encapsulate failed");
     let recovered = restored.decapsulate(&ct).expect("decapsulate with restored keypair failed");
-    assert_eq!(sender_ss.bytes, recovered.bytes, "restored keypair must recover same shared secret");
+    assert_eq!(sender_ss.as_bytes(), recovered.as_bytes(), "restored keypair must recover same shared secret");
 }
 
 // ── ML-KEM-768 ────────────────────────────────────────────────────────────────
@@ -138,7 +138,7 @@ fn ml_kem_768_roundtrip() {
     let recipient_ss = keypair.decapsulate(&ct).expect("decapsulate failed");
 
     assert_eq!(
-        sender_ss.bytes, recipient_ss.bytes,
+        sender_ss.as_bytes(), recipient_ss.as_bytes(),
         "ML-KEM-768: shared secrets must match"
     );
 }
@@ -150,8 +150,8 @@ fn ml_kem_768_shared_secret_is_32_bytes() {
     let (ct, ss) = MlKem768Keypair::encapsulate(&mut OsRng, &pk).expect("encapsulate failed");
     let recovered = keypair.decapsulate(&ct).expect("decapsulate failed");
 
-    assert_eq!(ss.bytes.len(), 32, "shared secret must be 32 bytes");
-    assert_eq!(recovered.bytes.len(), 32, "recovered shared secret must be 32 bytes");
+    assert_eq!(ss.as_bytes().len(), 32, "shared secret must be 32 bytes");
+    assert_eq!(recovered.as_bytes().len(), 32, "recovered shared secret must be 32 bytes");
 }
 
 #[test]
@@ -166,10 +166,10 @@ fn ml_kem_768_wrong_ciphertext_implicit_rejection() {
     let recovered_from_ct2 = keypair.decapsulate(&ct2).expect("decapsulate ct2 failed");
 
     assert_ne!(
-        recovered_from_ct1.bytes, recovered_from_ct2.bytes,
+        recovered_from_ct1.as_bytes(), recovered_from_ct2.as_bytes(),
         "different ciphertexts must produce different shared secrets"
     );
-    assert_eq!(ss1.bytes, recovered_from_ct1.bytes, "ct1 shared secret must match");
+    assert_eq!(ss1.as_bytes(), recovered_from_ct1.as_bytes(), "ct1 shared secret must match");
 }
 
 #[test]
@@ -211,9 +211,9 @@ fn ml_kem_768_secret_key_serialization_roundtrip() {
     let keypair = MlKem768Keypair::generate(&mut OsRng).expect("keygen failed");
     let sk = keypair.secret_key();
 
-    assert_eq!(sk.bytes.len(), 64, "ML-KEM-768 seed must be 64 bytes");
+    assert_eq!(sk.as_bytes().len(), 64, "ML-KEM-768 seed must be 64 bytes");
 
-    let restored = MlKem768Keypair::from_secret_key_bytes(&sk.bytes)
+    let restored = MlKem768Keypair::from_secret_key_bytes(sk.as_bytes())
         .expect("from_secret_key_bytes failed");
 
     assert_eq!(
@@ -226,7 +226,7 @@ fn ml_kem_768_secret_key_serialization_roundtrip() {
     let (ct, sender_ss) = MlKem768Keypair::encapsulate(&mut OsRng, &pk)
         .expect("encapsulate failed");
     let recovered = restored.decapsulate(&ct).expect("decapsulate with restored keypair failed");
-    assert_eq!(sender_ss.bytes, recovered.bytes, "restored keypair must recover same shared secret");
+    assert_eq!(sender_ss.as_bytes(), recovered.as_bytes(), "restored keypair must recover same shared secret");
 }
 
 // ── ML-KEM-1024 ───────────────────────────────────────────────────────────────
@@ -241,7 +241,7 @@ fn ml_kem_1024_roundtrip() {
     let recipient_ss = keypair.decapsulate(&ct).expect("decapsulate failed");
 
     assert_eq!(
-        sender_ss.bytes, recipient_ss.bytes,
+        sender_ss.as_bytes(), recipient_ss.as_bytes(),
         "ML-KEM-1024: shared secrets must match"
     );
 }
@@ -253,8 +253,8 @@ fn ml_kem_1024_shared_secret_is_32_bytes() {
     let (ct, ss) = MlKem1024Keypair::encapsulate(&mut OsRng, &pk).expect("encapsulate failed");
     let recovered = keypair.decapsulate(&ct).expect("decapsulate failed");
 
-    assert_eq!(ss.bytes.len(), 32, "shared secret must be 32 bytes");
-    assert_eq!(recovered.bytes.len(), 32, "recovered shared secret must be 32 bytes");
+    assert_eq!(ss.as_bytes().len(), 32, "shared secret must be 32 bytes");
+    assert_eq!(recovered.as_bytes().len(), 32, "recovered shared secret must be 32 bytes");
 }
 
 #[test]
@@ -269,10 +269,10 @@ fn ml_kem_1024_wrong_ciphertext_implicit_rejection() {
     let recovered_from_ct2 = keypair.decapsulate(&ct2).expect("decapsulate ct2 failed");
 
     assert_ne!(
-        recovered_from_ct1.bytes, recovered_from_ct2.bytes,
+        recovered_from_ct1.as_bytes(), recovered_from_ct2.as_bytes(),
         "different ciphertexts must produce different shared secrets"
     );
-    assert_eq!(ss1.bytes, recovered_from_ct1.bytes, "ct1 shared secret must match");
+    assert_eq!(ss1.as_bytes(), recovered_from_ct1.as_bytes(), "ct1 shared secret must match");
 }
 
 #[test]
@@ -314,9 +314,9 @@ fn ml_kem_1024_secret_key_serialization_roundtrip() {
     let keypair = MlKem1024Keypair::generate(&mut OsRng).expect("keygen failed");
     let sk = keypair.secret_key();
 
-    assert_eq!(sk.bytes.len(), 64, "ML-KEM-1024 seed must be 64 bytes");
+    assert_eq!(sk.as_bytes().len(), 64, "ML-KEM-1024 seed must be 64 bytes");
 
-    let restored = MlKem1024Keypair::from_secret_key_bytes(&sk.bytes)
+    let restored = MlKem1024Keypair::from_secret_key_bytes(sk.as_bytes())
         .expect("from_secret_key_bytes failed");
 
     assert_eq!(
@@ -329,7 +329,7 @@ fn ml_kem_1024_secret_key_serialization_roundtrip() {
     let (ct, sender_ss) = MlKem1024Keypair::encapsulate(&mut OsRng, &pk)
         .expect("encapsulate failed");
     let recovered = restored.decapsulate(&ct).expect("decapsulate with restored keypair failed");
-    assert_eq!(sender_ss.bytes, recovered.bytes, "restored keypair must recover same shared secret");
+    assert_eq!(sender_ss.as_bytes(), recovered.as_bytes(), "restored keypair must recover same shared secret");
 }
 
 // ── Cross-algorithm rejection ─────────────────────────────────────────────────

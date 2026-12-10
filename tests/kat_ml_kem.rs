@@ -124,7 +124,7 @@ mod ml_kem_512 {
             let (ct, ss) = MlKem512Keypair::encapsulate_deterministic(&pk, &m)
                 .unwrap_or_else(|e| panic!("ML-KEM-512 encap tcId={}: encapsulate_deterministic failed: {e}", case.tc_id));
             assert_eq!(ct.bytes, expected_c, "ML-KEM-512 encap tcId={}: ciphertext mismatch", case.tc_id);
-            assert_eq!(ss.bytes, expected_k, "ML-KEM-512 encap tcId={}: shared secret mismatch", case.tc_id);
+            assert_eq!(ss.as_bytes(), expected_k, "ML-KEM-512 encap tcId={}: shared secret mismatch", case.tc_id);
         }
         println!("ML-KEM-512 encap KAT: {} cases checked", file.cases.len());
     }
@@ -144,7 +144,7 @@ mod ml_kem_512 {
             let expected_k = hex_to_bytes(&case.k);
             let ss = kp.decapsulate(&ct)
                 .unwrap_or_else(|e| panic!("ML-KEM-512 decap tcId={}: decapsulate() returned Err (must never error on a length-correct ciphertext, even a malformed one — implicit rejection): {e}", case.tc_id));
-            assert_eq!(ss.bytes, expected_k, "ML-KEM-512 decap tcId={} (reason: {}): shared secret mismatch", case.tc_id, case.reason);
+            assert_eq!(ss.as_bytes(), expected_k, "ML-KEM-512 decap tcId={} (reason: {}): shared secret mismatch", case.tc_id, case.reason);
             if case.reason == "modified ciphertext" { rejected += 1; } else { valid += 1; }
         }
         assert!(rejected > 0, "ML-KEM-512 decap KAT: expected at least one implicit-rejection ('modified ciphertext') case");
@@ -206,7 +206,7 @@ mod ml_kem_768 {
             let (ct, ss) = MlKem768Keypair::encapsulate_deterministic(&pk, &m)
                 .unwrap_or_else(|e| panic!("ML-KEM-768 encap tcId={}: encapsulate_deterministic failed: {e}", case.tc_id));
             assert_eq!(ct.bytes, expected_c, "ML-KEM-768 encap tcId={}: ciphertext mismatch", case.tc_id);
-            assert_eq!(ss.bytes, expected_k, "ML-KEM-768 encap tcId={}: shared secret mismatch", case.tc_id);
+            assert_eq!(ss.as_bytes(), expected_k, "ML-KEM-768 encap tcId={}: shared secret mismatch", case.tc_id);
         }
         println!("ML-KEM-768 encap KAT: {} cases checked", file.cases.len());
     }
@@ -226,7 +226,7 @@ mod ml_kem_768 {
             let expected_k = hex_to_bytes(&case.k);
             let ss = kp.decapsulate(&ct)
                 .unwrap_or_else(|e| panic!("ML-KEM-768 decap tcId={}: decapsulate() returned Err (must never error on a length-correct ciphertext, even a malformed one — implicit rejection): {e}", case.tc_id));
-            assert_eq!(ss.bytes, expected_k, "ML-KEM-768 decap tcId={} (reason: {}): shared secret mismatch", case.tc_id, case.reason);
+            assert_eq!(ss.as_bytes(), expected_k, "ML-KEM-768 decap tcId={} (reason: {}): shared secret mismatch", case.tc_id, case.reason);
             if case.reason == "modified ciphertext" { rejected += 1; } else { valid += 1; }
         }
         assert!(rejected > 0, "ML-KEM-768 decap KAT: expected at least one implicit-rejection ('modified ciphertext') case");
@@ -283,7 +283,7 @@ mod ml_kem_1024 {
             let (ct, ss) = MlKem1024Keypair::encapsulate_deterministic(&pk, &m)
                 .unwrap_or_else(|e| panic!("ML-KEM-1024 encap tcId={}: encapsulate_deterministic failed: {e}", case.tc_id));
             assert_eq!(ct.bytes, expected_c, "ML-KEM-1024 encap tcId={}: ciphertext mismatch", case.tc_id);
-            assert_eq!(ss.bytes, expected_k, "ML-KEM-1024 encap tcId={}: shared secret mismatch", case.tc_id);
+            assert_eq!(ss.as_bytes(), expected_k, "ML-KEM-1024 encap tcId={}: shared secret mismatch", case.tc_id);
         }
         println!("ML-KEM-1024 encap KAT: {} cases checked", file.cases.len());
     }
@@ -303,7 +303,7 @@ mod ml_kem_1024 {
             let expected_k = hex_to_bytes(&case.k);
             let ss = kp.decapsulate(&ct)
                 .unwrap_or_else(|e| panic!("ML-KEM-1024 decap tcId={}: decapsulate() returned Err (must never error on a length-correct ciphertext, even a malformed one — implicit rejection): {e}", case.tc_id));
-            assert_eq!(ss.bytes, expected_k, "ML-KEM-1024 decap tcId={} (reason: {}): shared secret mismatch", case.tc_id, case.reason);
+            assert_eq!(ss.as_bytes(), expected_k, "ML-KEM-1024 decap tcId={} (reason: {}): shared secret mismatch", case.tc_id, case.reason);
             if case.reason == "modified ciphertext" { rejected += 1; } else { valid += 1; }
         }
         assert!(rejected > 0, "ML-KEM-1024 decap KAT: expected at least one implicit-rejection ('modified ciphertext') case");
