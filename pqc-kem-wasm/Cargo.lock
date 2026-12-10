@@ -422,7 +422,7 @@ dependencies = [
 
 [[package]]
 name = "pqc-kem"
-version = "0.3.3"
+version = "0.4.0"
 dependencies = [
  "base64ct",
  "bs58",
@@ -443,7 +443,7 @@ dependencies = [
 
 [[package]]
 name = "pqc-kem-wasm"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "base64ct",
  "dlmalloc",
@@ -451,6 +451,7 @@ dependencies = [
  "pqc-kem",
  "rand_core 0.6.4",
  "wasm-bindgen",
+ "zeroize",
 ]
 
 [[package]]

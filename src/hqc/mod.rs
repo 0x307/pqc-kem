@@ -106,6 +106,9 @@ const TRUNCATED_SHARED_SECRET_LEN: usize = 32;
 
 #[cfg(feature = "hqc")]
 fn truncate_shared_secret(mut bytes: Vec<u8>) -> Vec<u8> {
+    if bytes.len() > TRUNCATED_SHARED_SECRET_LEN {
+        bytes[TRUNCATED_SHARED_SECRET_LEN..].zeroize();
+    }
     bytes.truncate(TRUNCATED_SHARED_SECRET_LEN);
     bytes
 }
@@ -127,7 +130,7 @@ fn truncate_shared_secret(mut bytes: Vec<u8>) -> Vec<u8> {
 /// let (ciphertext, shared_secret) = Hqc128Keypair::encapsulate(&mut OsRng, &pk).unwrap();
 /// let recovered = keypair.decapsulate(&ciphertext).unwrap();
 ///
-/// assert_eq!(shared_secret.bytes, recovered.bytes);
+/// assert_eq!(shared_secret.as_bytes(), recovered.as_bytes());
 /// ```
 ///
 /// # Secret handling
@@ -140,6 +143,15 @@ fn truncate_shared_secret(mut bytes: Vec<u8>) -> Vec<u8> {
 pub struct Hqc128Keypair {
     public_key_bytes: Vec<u8>,
     secret_key_bytes: Vec<u8>,
+}
+
+#[cfg(feature = "hqc")]
+impl core::fmt::Debug for Hqc128Keypair {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.debug_struct("Hqc128Keypair")
+            .field("secret_key", &"[REDACTED]")
+            .finish()
+    }
 }
 
 #[cfg(feature = "hqc")]
@@ -259,6 +271,15 @@ pub struct Hqc192Keypair {
 }
 
 #[cfg(feature = "hqc")]
+impl core::fmt::Debug for Hqc192Keypair {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.debug_struct("Hqc192Keypair")
+            .field("secret_key", &"[REDACTED]")
+            .finish()
+    }
+}
+
+#[cfg(feature = "hqc")]
 impl Hqc192Keypair {
     /// Generate a new HQC-192 keypair.
     pub fn generate<R: CryptoRng + RngCore>(_rng: &mut R) -> KemResult<Self> {
@@ -367,6 +388,15 @@ impl Hqc192Keypair {
 pub struct Hqc256Keypair {
     public_key_bytes: Vec<u8>,
     secret_key_bytes: Vec<u8>,
+}
+
+#[cfg(feature = "hqc")]
+impl core::fmt::Debug for Hqc256Keypair {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.debug_struct("Hqc256Keypair")
+            .field("secret_key", &"[REDACTED]")
+            .finish()
+    }
 }
 
 #[cfg(feature = "hqc")]

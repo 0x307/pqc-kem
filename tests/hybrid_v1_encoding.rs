@@ -26,7 +26,7 @@ fn hybrid_v1_high_bit_flip_gives_a_different_ciphertext_with_the_same_key() {
         assert_ne!(ct.to_bytes().unwrap(), flipped.to_bytes().unwrap());
         let ss = recipient.decapsulate(&flipped).unwrap();
         assert_eq!(
-            ss.bytes, sender_ss.bytes,
+            ss.as_bytes(), sender_ss.as_bytes(),
             "v1 does not bind the ephemeral's encoding"
         );
     }
@@ -43,7 +43,7 @@ fn hybrid_v1_any_other_ephemeral_bit_changes_the_key() {
     let other = HybridKemCiphertext::new(&eph, &ct.mlkem_bytes().unwrap());
     // A low-order point is refused, which also differs from the original key.
     if let Ok(ss) = recipient.decapsulate(&other) {
-        assert_ne!(ss.bytes, sender_ss.bytes);
+        assert_ne!(ss.as_bytes(), sender_ss.as_bytes());
     }
 }
 
@@ -58,7 +58,7 @@ fn xwing_binds_the_ephemeral_encoding() {
         bytes[last] ^= 0x80;
         let flipped = XWingCiphertext::from_bytes(&bytes).unwrap();
         let ss = recipient.decapsulate(&flipped).unwrap();
-        assert_ne!(ss.bytes, sender_ss.bytes, "X-Wing hashes ct_X into the key");
+        assert_ne!(ss.as_bytes(), sender_ss.as_bytes(), "X-Wing hashes ct_X into the key");
     }
 }
 

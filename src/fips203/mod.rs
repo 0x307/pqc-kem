@@ -14,16 +14,20 @@
 pub mod ml_kem_512;
 pub mod ml_kem_768;
 pub mod ml_kem_1024;
+#[cfg(feature = "hybrid")]
 pub mod hybrid;
 
 /// X-Wing hybrid KEM (hybrid profile v2, `HYBRID_PROFILE_V2`) — see
-/// `docs/hybrid-profiles.md`.
+/// `docs/hybrid-profiles.md`. Requires the `hybrid` feature.
+#[cfg(feature = "hybrid")]
 pub mod xwing;
 
 pub use ml_kem_512::MlKem512Keypair;
 pub use ml_kem_768::MlKem768Keypair;
 pub use ml_kem_1024::MlKem1024Keypair;
+#[cfg(feature = "hybrid")]
 pub use hybrid::HybridKemKeypair;
+#[cfg(feature = "hybrid")]
 pub use xwing::{XWingCiphertext, XWingKeypair, XWingPublicKey};
 
 #[cfg(test)]
@@ -40,7 +44,7 @@ mod tests {
         let (ct, ss_enc) = MlKem512Keypair::encapsulate(&mut OsRng, &pk)
             .expect("encapsulate failed");
         let ss_dec = keypair.decapsulate(&ct).expect("decapsulate failed");
-        assert_eq!(ss_enc.bytes, ss_dec.bytes, "ML-KEM-512 shared secrets must match");
+        assert_eq!(ss_enc.as_bytes(), ss_dec.as_bytes(), "ML-KEM-512 shared secrets must match");
     }
 
     // ── MlKem768Keypair smoke tests ───────────────────────────────────────────
@@ -52,7 +56,7 @@ mod tests {
         let (ct, ss_enc) = MlKem768Keypair::encapsulate(&mut OsRng, &pk)
             .expect("encapsulate failed");
         let ss_dec = keypair.decapsulate(&ct).expect("decapsulate failed");
-        assert_eq!(ss_enc.bytes, ss_dec.bytes, "ML-KEM-768 shared secrets must match");
+        assert_eq!(ss_enc.as_bytes(), ss_dec.as_bytes(), "ML-KEM-768 shared secrets must match");
     }
 
     // ── MlKem1024Keypair smoke tests ──────────────────────────────────────────
@@ -64,11 +68,12 @@ mod tests {
         let (ct, ss_enc) = MlKem1024Keypair::encapsulate(&mut OsRng, &pk)
             .expect("encapsulate failed");
         let ss_dec = keypair.decapsulate(&ct).expect("decapsulate failed");
-        assert_eq!(ss_enc.bytes, ss_dec.bytes, "ML-KEM-1024 shared secrets must match");
+        assert_eq!(ss_enc.as_bytes(), ss_dec.as_bytes(), "ML-KEM-1024 shared secrets must match");
     }
 
     // ── HybridKemKeypair smoke tests ──────────────────────────────────────────
 
+    #[cfg(feature = "hybrid")]
     #[test]
     fn hybrid_kem_smoke() {
         let keypair = HybridKemKeypair::generate(&mut OsRng).expect("keygen failed");
@@ -76,7 +81,7 @@ mod tests {
         let (ct, ss_enc) = HybridKemKeypair::encapsulate_to(&mut OsRng, &pub_key)
             .expect("encapsulate_to failed");
         let ss_dec = keypair.decapsulate(&ct).expect("decapsulate failed");
-        assert_eq!(ss_enc.bytes, ss_dec.bytes, "Hybrid KEM shared secrets must match");
+        assert_eq!(ss_enc.as_bytes(), ss_dec.as_bytes(), "Hybrid KEM shared secrets must match");
     }
 
     // ── Public key sizes ──────────────────────────────────────────────────────
@@ -100,8 +105,8 @@ mod tests {
         let kp768 = MlKem768Keypair::generate(&mut OsRng).expect("keygen failed");
         let kp1024 = MlKem1024Keypair::generate(&mut OsRng).expect("keygen failed");
 
-        assert_eq!(kp512.secret_key().bytes.len(), 64);
-        assert_eq!(kp768.secret_key().bytes.len(), 64);
-        assert_eq!(kp1024.secret_key().bytes.len(), 64);
+        assert_eq!(kp512.secret_key().as_bytes().len(), 64);
+        assert_eq!(kp768.secret_key().as_bytes().len(), 64);
+        assert_eq!(kp1024.secret_key().as_bytes().len(), 64);
     }
 }

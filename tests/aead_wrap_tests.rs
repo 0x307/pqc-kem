@@ -60,7 +60,7 @@ fn derive_aead_key_matches_independent_vectors() {
         let ctx = hex(v["context"].as_str().unwrap());
         let want = hex(v["key"].as_str().unwrap());
         let got = derive_aead_key(&ss, alg, &ctx).expect("derive");
-        assert_eq!(got.0.to_vec(), want, "vector {i} ({}): key mismatch", v["description"]);
+        assert_eq!(got.as_bytes().to_vec(), want, "vector {i} ({}): key mismatch", v["description"]);
     }
 }
 
@@ -78,9 +78,9 @@ fn derive_aead_key_matches_its_documented_formula() {
     info.push(0);
     info.extend_from_slice(CTX);
     let mut want = [0u8; 32];
-    Hkdf::<Sha256>::new(None, &ss.bytes).expand(&info, &mut want).unwrap();
+    Hkdf::<Sha256>::new(None, ss.as_bytes()).expand(&info, &mut want).unwrap();
 
-    assert_eq!(derive_aead_key(&ss, KemAlgorithm::MlKem768, CTX).unwrap().0, want);
+    assert_eq!(*derive_aead_key(&ss, KemAlgorithm::MlKem768, CTX).unwrap().as_bytes(), want);
 }
 
 /// RFC 5869 Appendix A.1, through the same `hkdf` crate the module uses.
@@ -108,9 +108,9 @@ fn suite_wire_names_are_the_ones_people_write() {
 #[test]
 fn keys_are_separated_by_context_and_by_algorithm() {
     let ss = SharedSecret::new((0u8..32).collect());
-    let a = derive_aead_key(&ss, KemAlgorithm::MlKem768, b"protocol-a").unwrap().0;
-    let b = derive_aead_key(&ss, KemAlgorithm::MlKem768, b"protocol-b").unwrap().0;
-    let h = derive_aead_key(&ss, KemAlgorithm::HybridX25519MlKem768, b"protocol-a").unwrap().0;
+    let a = *derive_aead_key(&ss, KemAlgorithm::MlKem768, b"protocol-a").unwrap().as_bytes();
+    let b = *derive_aead_key(&ss, KemAlgorithm::MlKem768, b"protocol-b").unwrap().as_bytes();
+    let h = *derive_aead_key(&ss, KemAlgorithm::HybridX25519MlKem768, b"protocol-a").unwrap().as_bytes();
     assert_ne!(a, b, "different contexts must give different keys");
     assert_ne!(a, h, "different KEMs must give different keys for the same secret");
 }
@@ -531,7 +531,7 @@ fn seal_xwing_uses_the_xwing_kem_and_the_xwing_derivation_label() {
         let mut body = sealed.ciphertext[..split].to_vec();
         let mut aad = sealed.kem_ct.clone();
         aad.extend_from_slice(AAD);
-        XChaCha20Poly1305::new(Key::from_slice(&key.0))
+        XChaCha20Poly1305::new(Key::from_slice(key.as_bytes()))
             .decrypt_in_place_detached(
                 XNonce::from_slice(&sealed.nonce),
                 &aad,
@@ -633,10 +633,10 @@ fn xwing_box_survives_a_json_round_trip() {
 #[test]
 fn xwing_keys_are_separated_from_the_other_algorithms_for_the_same_secret() {
     let ss = SharedSecret::new((0u8..32).collect());
-    let x = derive_aead_key(&ss, KemAlgorithm::XWing, b"protocol-a").unwrap().0;
-    let h = derive_aead_key(&ss, KemAlgorithm::HybridX25519MlKem768, b"protocol-a").unwrap().0;
-    let m = derive_aead_key(&ss, KemAlgorithm::MlKem768, b"protocol-a").unwrap().0;
-    let x_b = derive_aead_key(&ss, KemAlgorithm::XWing, b"protocol-b").unwrap().0;
+    let x = *derive_aead_key(&ss, KemAlgorithm::XWing, b"protocol-a").unwrap().as_bytes();
+    let h = *derive_aead_key(&ss, KemAlgorithm::HybridX25519MlKem768, b"protocol-a").unwrap().as_bytes();
+    let m = *derive_aead_key(&ss, KemAlgorithm::MlKem768, b"protocol-a").unwrap().as_bytes();
+    let x_b = *derive_aead_key(&ss, KemAlgorithm::XWing, b"protocol-b").unwrap().as_bytes();
     assert_ne!(x, h);
     assert_ne!(x, m);
     assert_ne!(x, x_b);
@@ -715,9 +715,9 @@ fn seal_xwing_matches_independent_vectors() {
         // The shared secret and the AEAD key are the vector's.
         let ct = pqc_kem::fips203::XWingCiphertext::from_bytes(&sealed.kem_ct).unwrap();
         let ss = kp.decapsulate(&ct).unwrap();
-        assert_eq!(ss.bytes, hex(v["shared_secret"].as_str().unwrap()), "vector {i}: shared secret");
+        assert_eq!(ss.as_bytes(), hex(v["shared_secret"].as_str().unwrap()), "vector {i}: shared secret");
         let key = derive_aead_key(&ss, KemAlgorithm::XWing, &ctx).unwrap();
-        assert_eq!(key.0.to_vec(), hex(v["aead_key"].as_str().unwrap()), "vector {i}: AEAD key");
+        assert_eq!(key.as_bytes().to_vec(), hex(v["aead_key"].as_str().unwrap()), "vector {i}: AEAD key");
 
         // A reader that only has the file's JSON object opens it.
         let from_file = SealedBox::from_json(&v["box"].to_string()).unwrap();
@@ -738,6 +738,6 @@ fn derive_aead_key_matches_independent_xwing_vectors() {
         assert_eq!(alg_from_name(v["kem_algorithm"].as_str().unwrap()), KemAlgorithm::XWing);
         let ctx = hex(v["context"].as_str().unwrap());
         let got = derive_aead_key(&ss, KemAlgorithm::XWing, &ctx).unwrap();
-        assert_eq!(got.0.to_vec(), hex(v["key"].as_str().unwrap()), "vector {i}");
+        assert_eq!(got.as_bytes().to_vec(), hex(v["key"].as_str().unwrap()), "vector {i}");
     }
 }

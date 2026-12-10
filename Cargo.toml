@@ -1,10 +1,10 @@
 [package]
 name        = "pqc-kem"
-version     = "0.3.3"
+version     = "0.4.0"
 edition     = "2021"
 rust-version = "1.87"
 authors     = ["Kenneth Harper"]
-description = "Post-quantum key encapsulation for Rust and WASM: ML-KEM (FIPS 203), the X25519 + ML-KEM-768 hybrid (default) and X-Wing, plus sealed boxes that encrypt straight to a public key. no_std; optional native-only HQC via liboqs."
+description = "Pure post-quantum key encapsulation for Rust and WASM: NIST FIPS 203 ML-KEM-512/768/1024 (default, zero Curve25519/SHA-2), with opt-in X25519+ML-KEM-768 / X-Wing hybrid bridge, sealed boxes, and native HQC."
 license     = "MIT OR Apache-2.0"
 repository  = "https://github.com/0x307/pqc-kem"
 homepage = "https://0x307.com/crates"
@@ -72,11 +72,11 @@ ml-kem = { version = "0.3", default-features = false, features = ["alloc", "zero
 # carried no `Drop` impl and were never zeroized on drop. `default-features
 # = false` is preserved — `zeroize` is additive, not a default-feature
 # dependency, and stays `no_std`-compatible (it does not require `alloc`).
-x25519-dalek = { version = "3", default-features = false, features = ["static_secrets", "zeroize"] }
+x25519-dalek = { version = "3", default-features = false, features = ["static_secrets", "zeroize"], optional = true }
 
-# KDF — HKDF-SHA256 for hybrid shared secret derivation (pure Rust, no_std)
-hkdf = { version = "0.12", default-features = false }
-sha2 = { version = "0.10", default-features = false }
+# KDF — HKDF-SHA256 for opt-in hybrid / aead-wrap v1 shared secret derivation (pure Rust, no_std)
+hkdf = { version = "0.12", default-features = false, optional = true }
+sha2 = { version = "0.10", default-features = false, optional = true }
 
 # SHA3-256 / SHAKE-256 for the X-Wing (HybridKem-X25519-MLKEM768-v2) combiner
 # and decapsulation-key expansion (WP5/K-5, docs/hybrid-profiles.md). Pure
@@ -144,12 +144,18 @@ zeroize = { version = "1", default-features = false, features = ["derive", "allo
 oqs = { version = "0.11", default-features = false, features = ["hqc", "std"], optional = true }
 
 [features]
-default = ["std"]
+default = ["std", "ml-kem"]
+
+# ml-kem: pure NIST FIPS 203 ML-KEM-512/768/1024 (zero classical / Curve25519 / SHA-2 dependencies)
+ml-kem = []
+
+# hybrid: opt-in X25519 + ML-KEM-768 (v1) and X-Wing (v2) classical-hybrid combiners
+hybrid = ["ml-kem", "dep:x25519-dalek", "dep:hkdf", "dep:sha2"]
 
 # std: enables std-dependent trait impls
 std = [
-    "sha2/std",
-    "hkdf/std",
+    "sha2?/std",
+    "hkdf?/std",
     "serde/std",
     "serde_json/std",
     "zeroize/std",
@@ -177,7 +183,7 @@ kat = []
 # public derive_aead_key, plus seal_with_key/open_with_key (XChaCha20-Poly1305
 # under a caller's 32-byte key, no header).
 # Non-default and additive; no_std-compatible. See src/aead_wrap.rs.
-aead-wrap = ["dep:chacha20poly1305"]
+aead-wrap = ["dep:chacha20poly1305", "dep:hkdf", "dep:sha2"]
 
 # CRA-1: this crate is deliberately rlib-only now (see [lib] crate-type
 # above and src/lib.rs) -- a pure Rust/no_std library meant to be imported
@@ -241,20 +247,36 @@ criterion = { version = "0.5", default-features = false, features = ["cargo_benc
 # nothing masquerades as a passing run, and asking for one explicitly
 # without its feature is an error rather than a silent no-op.
 [[test]]
+name = "hybrid_kem_tests"
+required-features = ["hybrid"]
+
+[[test]]
+name = "hybrid_v1_encoding"
+required-features = ["hybrid"]
+
+[[test]]
+name = "xwing_tests"
+required-features = ["hybrid"]
+
+[[test]]
+name = "xwing_interop"
+required-features = ["hybrid"]
+
+[[test]]
 name = "kat_ml_kem"
 required-features = ["kat"]
 
 [[test]]
 name = "kat_x25519"
-required-features = ["kat"]
+required-features = ["kat", "hybrid"]
 
 [[test]]
 name = "kat_xwing"
-required-features = ["kat"]
+required-features = ["kat", "hybrid"]
 
 [[test]]
 name = "kat_hybrid_v1"
-required-features = ["kat"]
+required-features = ["kat", "hybrid"]
 
 [[test]]
 name = "hqc_tests"
@@ -262,7 +284,7 @@ required-features = ["hqc"]
 
 [[test]]
 name = "aead_wrap_tests"
-required-features = ["aead-wrap"]
+required-features = ["aead-wrap", "hybrid"]
 
 # No `required-features` on the bench: a default `cargo bench` measures every
 # construction the crate ships by default -- ML-KEM and both hybrid profiles --

@@ -66,12 +66,12 @@ fn xwing_keygen_encaps_decaps_kat() {
         let (ct, ss) = XWingKeypair::encapsulate_deterministic(&pk, &eseed)
             .unwrap_or_else(|e| panic!("vector {i}: encapsulate_deterministic failed: {e}"));
         assert_eq!(ct.to_bytes(), expected_ct, "vector {i}: ciphertext mismatch");
-        assert_eq!(ss.bytes, expected_ss, "vector {i}: encaps shared secret mismatch");
+        assert_eq!(ss.as_bytes(), expected_ss, "vector {i}: encaps shared secret mismatch");
 
         // decaps: ct -> ss (must match the encaps-side shared secret)
         let ss_dec = keypair.decapsulate(&ct)
             .unwrap_or_else(|e| panic!("vector {i}: decapsulate failed: {e}"));
-        assert_eq!(ss_dec.bytes, expected_ss, "vector {i}: decaps shared secret mismatch");
+        assert_eq!(ss_dec.as_bytes(), expected_ss, "vector {i}: decaps shared secret mismatch");
 
         // Also confirm from_bytes/to_bytes round-trip on the wire types.
         let pk_restored = XWingPublicKey::from_bytes(&expected_pk).expect("pk from_bytes");

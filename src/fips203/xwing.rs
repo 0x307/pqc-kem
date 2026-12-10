@@ -45,7 +45,7 @@ use ml_kem::{
 use rand_core::{CryptoRng, RngCore};
 use sha3::{Digest, Sha3_256, Shake256};
 use x25519_dalek::{PublicKey as X25519PublicKey, StaticSecret};
-use zeroize::Zeroizing;
+use zeroize::{Zeroize, Zeroizing};
 
 use crate::error::{KemError, KemResult};
 use crate::types::{KemAlgorithm, KemSecretKey, SharedSecret};
@@ -134,18 +134,20 @@ impl XWingCiphertext {
     }
 }
 
+type ExpandedXWingKey = (Zeroizing<[u8; 32]>, Zeroizing<[u8; 32]>, Zeroizing<[u8; 32]>);
+
 /// `expandDecapsulationKey(sk)` (draft §4.2): `SHAKE256(sk, 96 bytes)` split
-/// into `d(32) ‖ z(32) ‖ sk_X(32)`.
-fn expand_decapsulation_key(sk: &[u8; 32]) -> ([u8; 32], [u8; 32], [u8; 32]) {
+/// into `d(32) ‖ z(32) ‖ sk_X(32)`. All temporary buffers zeroize on drop.
+fn expand_decapsulation_key(sk: &[u8; 32]) -> ExpandedXWingKey {
     let mut hasher = Shake256::default();
     digest::Update::update(&mut hasher, sk);
     let mut reader = hasher.finalize_xof();
-    let mut expanded = [0u8; 96];
-    reader.read(&mut expanded);
+    let mut expanded = Zeroizing::new([0u8; 96]);
+    reader.read(&mut *expanded);
 
-    let mut d = [0u8; 32];
-    let mut z = [0u8; 32];
-    let mut sk_x = [0u8; 32];
+    let mut d = Zeroizing::new([0u8; 32]);
+    let mut z = Zeroizing::new([0u8; 32]);
+    let mut sk_x = Zeroizing::new([0u8; 32]);
     d.copy_from_slice(&expanded[0..32]);
     z.copy_from_slice(&expanded[32..64]);
     sk_x.copy_from_slice(&expanded[64..96]);
@@ -154,16 +156,22 @@ fn expand_decapsulation_key(sk: &[u8; 32]) -> ([u8; 32], [u8; 32], [u8; 32]) {
 
 /// `Combiner(ss_M, ss_X, ct_X, pk_X)` (draft §4.3):
 /// `SHA3-256(ss_M ‖ ss_X ‖ ct_X ‖ pk_X ‖ XWingLabel)`.
-fn combiner(ss_m: &[u8], ss_x: &[u8; 32], ct_x: &[u8; 32], pk_x: &[u8; 32]) -> [u8; 32] {
+fn combiner(
+    ss_m: &[u8],
+    ss_x: &[u8; 32],
+    ct_x: &[u8; 32],
+    pk_x: &[u8; 32],
+) -> Zeroizing<[u8; 32]> {
     let mut hasher = Sha3_256::new();
     hasher.update(ss_m);
     hasher.update(ss_x);
     hasher.update(ct_x);
     hasher.update(pk_x);
     hasher.update(XWING_LABEL);
-    let out = hasher.finalize();
-    let mut arr = [0u8; 32];
+    let mut out = hasher.finalize();
+    let mut arr = Zeroizing::new([0u8; 32]);
     arr.copy_from_slice(&out);
+    out.as_mut_slice().zeroize();
     arr
 }
 
@@ -194,12 +202,21 @@ pub struct XWingKeypair {
 
 impl zeroize::ZeroizeOnDrop for XWingKeypair {}
 
+impl core::fmt::Debug for XWingKeypair {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.debug_struct("XWingKeypair")
+            .field("algorithm", &KemAlgorithm::XWing)
+            .field("secrets", &"[REDACTED]")
+            .finish()
+    }
+}
+
 impl XWingKeypair {
     /// Generate a new X-Wing keypair using the provided RNG (draws a fresh
     /// 32-byte seed, then calls [`Self::from_seed`]).
     pub fn generate<R: CryptoRng + RngCore>(rng: &mut R) -> KemResult<Self> {
-        let mut seed = [0u8; 32];
-        rng.fill_bytes(&mut seed);
+        let mut seed = Zeroizing::new([0u8; 32]);
+        rng.fill_bytes(&mut *seed);
         Ok(Self::from_seed(&seed))
     }
 
@@ -210,14 +227,15 @@ impl XWingKeypair {
     pub fn from_seed(seed: &[u8; 32]) -> Self {
         let (d, z, sk_x) = expand_decapsulation_key(seed);
 
-        let mut ml_seed_bytes = [0u8; 64];
-        ml_seed_bytes[..32].copy_from_slice(&d);
-        ml_seed_bytes[32..].copy_from_slice(&z);
-        let ml_seed: Seed = ml_seed_bytes.into();
+        let mut ml_seed_bytes = Zeroizing::new([0u8; 64]);
+        ml_seed_bytes[..32].copy_from_slice(&*d);
+        ml_seed_bytes[32..].copy_from_slice(&*z);
+        let mut ml_seed: Seed = (*ml_seed_bytes).into();
         let mlkem_dk = DecapsulationKey::<MlKem768>::from_seed(ml_seed);
+        ml_seed.as_mut_slice().zeroize();
         let mlkem_ek = mlkem_dk.encapsulation_key().clone();
 
-        let x25519_secret = StaticSecret::from(sk_x);
+        let x25519_secret = StaticSecret::from(*sk_x);
         let x25519_public = X25519PublicKey::from(&x25519_secret);
 
         Self {
@@ -251,10 +269,10 @@ impl XWingKeypair {
         rng: &mut R,
         recipient_pk: &XWingPublicKey,
     ) -> KemResult<(XWingCiphertext, SharedSecret)> {
-        let mut m = [0u8; 32];
-        rng.fill_bytes(&mut m);
-        let mut eph_x25519 = [0u8; 32];
-        rng.fill_bytes(&mut eph_x25519);
+        let mut m = Zeroizing::new([0u8; 32]);
+        rng.fill_bytes(&mut *m);
+        let mut eph_x25519 = Zeroizing::new([0u8; 32]);
+        rng.fill_bytes(&mut *eph_x25519);
         Self::encapsulate_with(recipient_pk, &eph_x25519, &m)
     }
 
@@ -281,10 +299,12 @@ impl XWingKeypair {
         let pk_x_pub = X25519PublicKey::from(pk_x);
         let ss_x = eph_secret.diffie_hellman(&pk_x_pub);
 
-        let m_arr: ml_kem::B32 = (*m).into();
-        let (mlkem_ct, mlkem_ss) = mlkem_ek.encapsulate_deterministic(&m_arr);
+        let mut m_arr: ml_kem::B32 = (*m).into();
+        let (mlkem_ct, mut mlkem_ss) = mlkem_ek.encapsulate_deterministic(&m_arr);
+        m_arr.as_mut_slice().zeroize();
 
         let ss = combiner(mlkem_ss.as_slice(), ss_x.as_bytes(), ct_x_pub.as_bytes(), &pk_x);
+        mlkem_ss.as_mut_slice().zeroize();
 
         let mut ct = [0u8; 1120];
         ct[..1088].copy_from_slice(mlkem_ct.as_slice());
@@ -299,7 +319,7 @@ impl XWingKeypair {
         let ct_m: ml_kem::Ciphertext<MlKem768> = ciphertext.ct_m().try_into().map_err(|_| {
             KemError::InvalidCiphertext("X-Wing ciphertext: ML-KEM-768 component malformed".into())
         })?;
-        let ss_m = self.mlkem_dk.decapsulate(&ct_m);
+        let mut ss_m = self.mlkem_dk.decapsulate(&ct_m);
 
         let ct_x = ciphertext.ct_x();
         let ct_x_pub = X25519PublicKey::from(ct_x);
@@ -307,6 +327,7 @@ impl XWingKeypair {
 
         let pk_x = *self.x25519_public.as_bytes();
         let ss = combiner(ss_m.as_slice(), ss_x.as_bytes(), &ct_x, &pk_x);
+        ss_m.as_mut_slice().zeroize();
 
         Ok(SharedSecret::new(ss.to_vec()))
     }

@@ -153,7 +153,7 @@ impl WasmHybridKemKeypair {
     pub fn decapsulate(&self, ciphertext_json: &str) -> Result<Vec<u8>, JsValue> {
         let ct = HybridKemCiphertext::from_json(ciphertext_json).map_err(to_js_error)?;
         let ss = self.inner.decapsulate(&ct).map_err(to_js_error)?;
-        Ok(ss.bytes.clone())
+        Ok(ss.as_bytes().to_vec())
     }
 
     /// Returns the public key in its canonical profile-v1 byte encoding:
@@ -170,7 +170,7 @@ impl WasmHybridKemKeypair {
     pub fn decapsulate_bytes(&self, ciphertext_bytes: &[u8]) -> Result<Vec<u8>, JsValue> {
         let ct = HybridKemCiphertext::from_bytes(ciphertext_bytes).map_err(to_js_error)?;
         let ss = self.inner.decapsulate(&ct).map_err(to_js_error)?;
-        Ok(ss.bytes.clone())
+        Ok(ss.as_bytes().to_vec())
     }
 
     /// Open a box sealed to this keypair by `aead_seal_hybrid()`.
@@ -212,10 +212,11 @@ pub fn hybrid_encapsulate(recipient_public_key_json: &str) -> Result<String, JsV
         .map_err(to_js_error)?;
 
     use base64ct::{Base64Url, Encoding};
+    let ss_b64 = zeroize::Zeroizing::new(Base64Url::encode_string(ss.as_bytes()));
     let result = format!(
         r#"{{"ciphertext":{},"shared_secret":"{}"}}"#,
         ct.to_json().map_err(to_js_error)?,
-        Base64Url::encode_string(&ss.bytes),
+        ss_b64.as_str(),
     );
 
     Ok(result)
@@ -235,10 +236,11 @@ pub fn hybrid_encapsulate_bytes(recipient_public_key_bytes: &[u8]) -> Result<Str
     let (ct, ss) = HybridKemKeypair::encapsulate_to(&mut rng, &pub_key).map_err(to_js_error)?;
     let ct_bytes = ct.to_bytes().map_err(to_js_error)?;
 
+    let ss_b64 = zeroize::Zeroizing::new(Base64Url::encode_string(ss.as_bytes()));
     Ok(format!(
         r#"{{"ciphertext_bytes":"{}","shared_secret":"{}"}}"#,
         Base64Url::encode_string(&ct_bytes),
-        Base64Url::encode_string(&ss.bytes),
+        ss_b64.as_str(),
     ))
 }
 
@@ -303,7 +305,7 @@ impl WasmMlKem512Keypair {
     pub fn decapsulate(&self, ciphertext_bytes: &[u8]) -> Result<Vec<u8>, JsValue> {
         let ct = KemCiphertext::new(KemAlgorithm::MlKem512, ciphertext_bytes.to_vec());
         let ss = self.inner.decapsulate(&ct).map_err(to_js_error)?;
-        Ok(ss.bytes.clone())
+        Ok(ss.as_bytes().to_vec())
     }
 }
 
@@ -317,11 +319,12 @@ pub fn ml_kem_512_encapsulate(recipient_public_key_bytes: &[u8]) -> Result<Strin
     let pk = KemPublicKey::new(KemAlgorithm::MlKem512, recipient_public_key_bytes.to_vec());
     let mut rng = wasm_rng();
     let (ct, ss) = MlKem512Keypair::encapsulate(&mut rng, &pk).map_err(to_js_error)?;
+    let ss_b64 = zeroize::Zeroizing::new(Base64Url::encode_string(ss.as_bytes()));
 
     Ok(format!(
         r#"{{"ciphertext":"{}","shared_secret":"{}"}}"#,
         Base64Url::encode_string(&ct.bytes),
-        Base64Url::encode_string(&ss.bytes),
+        ss_b64.as_str(),
     ))
 }
 
@@ -360,7 +363,7 @@ impl WasmMlKem768Keypair {
     pub fn decapsulate(&self, ciphertext_bytes: &[u8]) -> Result<Vec<u8>, JsValue> {
         let ct = KemCiphertext::new(KemAlgorithm::MlKem768, ciphertext_bytes.to_vec());
         let ss = self.inner.decapsulate(&ct).map_err(to_js_error)?;
-        Ok(ss.bytes.clone())
+        Ok(ss.as_bytes().to_vec())
     }
 
     /// Open a box sealed to this keypair by `aead_seal_ml_kem_768()`.
@@ -385,11 +388,12 @@ pub fn ml_kem_768_encapsulate(recipient_public_key_bytes: &[u8]) -> Result<Strin
     let pk = KemPublicKey::new(KemAlgorithm::MlKem768, recipient_public_key_bytes.to_vec());
     let mut rng = wasm_rng();
     let (ct, ss) = MlKem768Keypair::encapsulate(&mut rng, &pk).map_err(to_js_error)?;
+    let ss_b64 = zeroize::Zeroizing::new(Base64Url::encode_string(ss.as_bytes()));
 
     Ok(format!(
         r#"{{"ciphertext":"{}","shared_secret":"{}"}}"#,
         Base64Url::encode_string(&ct.bytes),
-        Base64Url::encode_string(&ss.bytes),
+        ss_b64.as_str(),
     ))
 }
 
@@ -445,7 +449,7 @@ impl WasmMlKem1024Keypair {
     pub fn decapsulate(&self, ciphertext_bytes: &[u8]) -> Result<Vec<u8>, JsValue> {
         let ct = KemCiphertext::new(KemAlgorithm::MlKem1024, ciphertext_bytes.to_vec());
         let ss = self.inner.decapsulate(&ct).map_err(to_js_error)?;
-        Ok(ss.bytes.clone())
+        Ok(ss.as_bytes().to_vec())
     }
 }
 
@@ -459,11 +463,12 @@ pub fn ml_kem_1024_encapsulate(recipient_public_key_bytes: &[u8]) -> Result<Stri
     let pk = KemPublicKey::new(KemAlgorithm::MlKem1024, recipient_public_key_bytes.to_vec());
     let mut rng = wasm_rng();
     let (ct, ss) = MlKem1024Keypair::encapsulate(&mut rng, &pk).map_err(to_js_error)?;
+    let ss_b64 = zeroize::Zeroizing::new(Base64Url::encode_string(ss.as_bytes()));
 
     Ok(format!(
         r#"{{"ciphertext":"{}","shared_secret":"{}"}}"#,
         Base64Url::encode_string(&ct.bytes),
-        Base64Url::encode_string(&ss.bytes),
+        ss_b64.as_str(),
     ))
 }
 

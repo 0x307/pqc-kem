@@ -41,39 +41,10 @@ pub enum KemAlgorithm {
     Hqc192,
     /// HQC-256 (NIST 2025, Security Level 5) — requires `hqc` feature
     Hqc256,
-    /// BIKE (NIST Round 4 alternate) — **never implemented in this crate**.
-    ///
-    /// The `bike` feature and `src/bike` module (a permanent
-    /// `compile_error!` stub) were removed entirely in 0.3.0. This variant
-    /// is retained only so previously-serialized values (e.g.
-    /// `"bike"` in JSON) continue to deserialize without error; it carries
-    /// no working implementation in any release and never did. Scheduled
-    /// for removal in 0.4.0 per `STABILITY.md` §3's one-minor-version
-    /// deprecation floor.
-    #[deprecated(
-        since = "0.3.0",
-        note = "BIKE was never implemented; the `bike` feature/module were removed in 0.3.0. This variant is kept only for wire compatibility and will be removed in 0.4.0."
-    )]
-    Bike,
-    /// Classic McEliece (NIST Round 4 alternate) — **never implemented in this crate**.
-    ///
-    /// The `mceliece` feature and `src/mceliece` module (a permanent
-    /// `compile_error!` stub) were removed entirely in 0.3.0. This variant
-    /// is retained only so previously-serialized values (e.g.
-    /// `"classic_mceliece"` in JSON) continue to deserialize without error;
-    /// it carries no working implementation in any release and never did.
-    /// Scheduled for removal in 0.4.0 per `STABILITY.md` §3's
-    /// one-minor-version deprecation floor.
-    #[deprecated(
-        since = "0.3.0",
-        note = "Classic McEliece was never implemented; the `mceliece` feature/module were removed in 0.3.0. This variant is kept only for wire compatibility and will be removed in 0.4.0."
-    )]
-    ClassicMceliece,
 }
 
 impl KemAlgorithm {
     /// Returns the algorithm identifier string (for DID Documents, JWK, etc.)
-    #[allow(deprecated)] // Bike/ClassicMceliece arms — see variant docs (removed in 0.4.0)
     pub fn as_str(&self) -> &'static str {
         match self {
             KemAlgorithm::MlKem512              => "ML-KEM-512",
@@ -84,13 +55,10 @@ impl KemAlgorithm {
             KemAlgorithm::Hqc128                => "HQC-128",
             KemAlgorithm::Hqc192                => "HQC-192",
             KemAlgorithm::Hqc256                => "HQC-256",
-            KemAlgorithm::Bike                  => "BIKE",
-            KemAlgorithm::ClassicMceliece       => "Classic-McEliece",
         }
     }
 
-    /// Returns the expected public key size in bytes (0 = variable).
-    #[allow(deprecated)] // Bike/ClassicMceliece arms — see variant docs (removed in 0.4.0)
+    /// Returns the expected public key size in bytes.
     pub fn public_key_size(&self) -> usize {
         match self {
             KemAlgorithm::MlKem512              => 800,
@@ -101,22 +69,10 @@ impl KemAlgorithm {
             KemAlgorithm::Hqc128                => 2249,
             KemAlgorithm::Hqc192                => 4522,
             KemAlgorithm::Hqc256                => 7245,
-            KemAlgorithm::Bike                  => 0, // variable by level
-            KemAlgorithm::ClassicMceliece       => 0, // variable by parameter set
         }
     }
 
-    /// Returns the expected ciphertext size in bytes (0 = variable).
-    ///
-    /// HQC-128/256 sizes were corrected from 4481/14469 to 4433/14421 bytes
-    /// during the P2/alpha-001 HQC implementation pass — verified live
-    /// against both `pqcrypto-hqc` 0.2.2 and `liboqs` 0.13.0 (two
-    /// independent implementations of the same NIST submission, which
-    /// agree). HQC-192's 8978-byte ciphertext was already correct. This
-    /// reflects the HQC round-4/2023 parameter revision to the
-    /// error-correcting code, which changed ciphertext size at the 128- and
-    /// 256-bit levels but not the 192-bit level.
-    #[allow(deprecated)] // Bike/ClassicMceliece arms — see variant docs (removed in 0.4.0)
+    /// Returns the expected ciphertext size in bytes.
     pub fn ciphertext_size(&self) -> usize {
         match self {
             KemAlgorithm::MlKem512              => 768,
@@ -127,8 +83,6 @@ impl KemAlgorithm {
             KemAlgorithm::Hqc128                => 4433,
             KemAlgorithm::Hqc192                => 8978,
             KemAlgorithm::Hqc256                => 14421,
-            KemAlgorithm::Bike                  => 0,
-            KemAlgorithm::ClassicMceliece       => 0,
         }
     }
 
@@ -192,28 +146,56 @@ impl KemPublicKey {
     }
 }
 
-/// A KEM secret key (raw bytes). Zeroized on drop.
+/// A KEM secret key (raw bytes). Zeroized on drop, non-clonable, and redacted in `Debug`.
 ///
 /// # Secret handling
-/// `bytes` is zeroized on drop (`#[derive(Zeroize, ZeroizeOnDrop)]`).
-/// `algorithm` is `#[zeroize(skip)]`d — it is a plain enum tag with no
-/// secret data. Cloning this type duplicates the secret bytes into a new,
-/// independently-zeroizing allocation; the clone is zeroized on its own
-/// drop just like the original.
-#[derive(Debug, Clone, Zeroize, ZeroizeOnDrop)]
+/// - `bytes` is private and zeroized on drop (`#[derive(Zeroize, ZeroizeOnDrop)]`).
+/// - `Clone` is intentionally omitted to prevent implicit duplication of secret key material.
+/// - `Debug` emits `[REDACTED N bytes]` and never formats key material.
+#[derive(Zeroize, ZeroizeOnDrop)]
 pub struct KemSecretKey {
     /// The algorithm this key belongs to.
-    /// Skipped during zeroization — `KemAlgorithm` is a plain enum with no secret data.
     #[zeroize(skip)]
     pub algorithm: KemAlgorithm,
     /// Raw secret key bytes (zeroized on drop).
-    pub bytes: Vec<u8>,
+    bytes: Vec<u8>,
+}
+
+impl core::fmt::Debug for KemSecretKey {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        write!(
+            f,
+            "KemSecretKey {{ algorithm: {:?}, bytes: [REDACTED {} bytes] }}",
+            self.algorithm,
+            self.bytes.len()
+        )
+    }
 }
 
 impl KemSecretKey {
-    /// Create a new secret key from raw bytes.
+    /// Create a new secret key from raw bytes (taking ownership so the buffer is zeroized on drop).
     pub fn new(algorithm: KemAlgorithm, bytes: Vec<u8>) -> Self {
         Self { algorithm, bytes }
+    }
+
+    /// Borrows the raw secret key bytes without copying.
+    pub fn as_bytes(&self) -> &[u8] {
+        &self.bytes
+    }
+
+    /// Length of the secret key in bytes.
+    pub fn len(&self) -> usize {
+        self.bytes.len()
+    }
+
+    /// Returns `true` if the secret key byte buffer is empty.
+    pub fn is_empty(&self) -> bool {
+        self.bytes.is_empty()
+    }
+
+    /// Transfers the secret bytes into a `zeroize::Zeroizing<Vec<u8>>` without leaving an unzeroized copy.
+    pub fn into_zeroizing_bytes(mut self) -> zeroize::Zeroizing<Vec<u8>> {
+        zeroize::Zeroizing::new(core::mem::take(&mut self.bytes))
     }
 }
 
@@ -249,30 +231,65 @@ impl KemCiphertext {
     }
 }
 
-/// A shared secret produced by KEM encapsulation/decapsulation. Zeroized on drop.
+/// A shared secret produced by KEM encapsulation/decapsulation. Zeroized on drop,
+/// non-clonable, and redacted in `Debug`.
 ///
 /// # Secret handling
-/// `bytes` is zeroized on drop (`#[derive(Zeroize, ZeroizeOnDrop)]`).
-/// Cloning this type duplicates the secret bytes into a new,
-/// independently-zeroizing allocation.
-#[derive(Debug, Clone, Zeroize, ZeroizeOnDrop)]
+/// - `bytes` is private and zeroized on drop (`#[derive(Zeroize, ZeroizeOnDrop)]`).
+/// - `Clone` is intentionally omitted to prevent unintended copies in heap memory.
+/// - `Debug` emits `SharedSecret([REDACTED N bytes])` and never formats secret bytes.
+#[derive(Zeroize, ZeroizeOnDrop)]
 pub struct SharedSecret {
-    /// Raw shared secret bytes (always 32 bytes for all supported algorithms).
-    pub bytes: Vec<u8>,
+    /// Raw shared secret bytes (32 bytes for all supported algorithms).
+    bytes: Vec<u8>,
+}
+
+impl core::fmt::Debug for SharedSecret {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        write!(f, "SharedSecret([REDACTED {} bytes])", self.bytes.len())
+    }
 }
 
 impl SharedSecret {
-    /// Create a new shared secret from raw bytes.
+    /// Create a new shared secret from raw bytes (taking ownership so the buffer is zeroized on drop).
     pub fn new(bytes: Vec<u8>) -> Self {
         Self { bytes }
     }
 
-    /// Returns the shared secret as a fixed 32-byte array, if it is exactly 32 bytes.
-    pub fn as_32_bytes(&self) -> KemResult<[u8; 32]> {
-        self.bytes.as_slice().try_into()
-            .map_err(|_| KemError::Internal(
-                format!("shared secret is {} bytes, expected 32", self.bytes.len())
+    /// Borrows the raw shared secret bytes without copying.
+    pub fn as_bytes(&self) -> &[u8] {
+        &self.bytes
+    }
+
+    /// Length of the shared secret in bytes.
+    pub fn len(&self) -> usize {
+        self.bytes.len()
+    }
+
+    /// Returns `true` if the shared secret byte buffer is empty.
+    pub fn is_empty(&self) -> bool {
+        self.bytes.is_empty()
+    }
+
+    /// Borrows the shared secret as a fixed 32-byte array reference without creating an unzeroized stack copy.
+    pub fn as_32_bytes(&self) -> KemResult<&[u8; 32]> {
+        self.bytes.as_slice().try_into().map_err(|_| {
+            KemError::Internal(format!(
+                "shared secret is {} bytes, expected 32",
+                self.bytes.len()
             ))
+        })
+    }
+
+    /// Copies the 32-byte shared secret into a drop-zeroized [`zeroize::Zeroizing<[u8; 32]>`].
+    pub fn to_zeroizing_32(&self) -> KemResult<zeroize::Zeroizing<[u8; 32]>> {
+        let arr = self.as_32_bytes()?;
+        Ok(zeroize::Zeroizing::new(*arr))
+    }
+
+    /// Transfers the shared secret bytes into a [`zeroize::Zeroizing<Vec<u8>>`] without copying.
+    pub fn into_zeroizing_bytes(mut self) -> zeroize::Zeroizing<Vec<u8>> {
+        zeroize::Zeroizing::new(core::mem::take(&mut self.bytes))
     }
 }
 

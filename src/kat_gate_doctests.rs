@@ -20,12 +20,14 @@
 //! `cargo test --doc --features kat`.
 
 
+#[cfg(feature = "hybrid")]
 #[cfg_attr(not(feature = "kat"), doc = "```compile_fail,E0599")]
 #[cfg_attr(feature = "kat", doc = "```")]
 #[doc = "let _kp = pqc_kem::HybridKemKeypair::from_secrets(&[1u8; 32], &[2u8; 32], &[3u8; 32]);"]
 #[doc = "```"]
 pub struct HybridFromSecrets;
 
+#[cfg(feature = "hybrid")]
 #[cfg_attr(not(feature = "kat"), doc = "```compile_fail,E0599")]
 #[cfg_attr(feature = "kat", doc = "```")]
 #[doc = "let pk = pqc_kem::HybridKemKeypair::from_secret_key_bytes(&[1u8; 32], &[2u8; 64]).unwrap().public_key();"]
@@ -33,12 +35,14 @@ pub struct HybridFromSecrets;
 #[doc = "```"]
 pub struct HybridEncapsulateDeterministic;
 
+#[cfg(feature = "hybrid")]
 #[cfg_attr(not(feature = "kat"), doc = "```compile_fail,E0425")]
 #[cfg_attr(feature = "kat", doc = "```")]
 #[doc = "let _out: [u8; 32] = pqc_kem::fips203::hybrid::x25519_kat([1u8; 32], [9u8; 32]);"]
 #[doc = "```"]
 pub struct X25519Kat;
 
+#[cfg(feature = "hybrid")]
 #[cfg_attr(not(feature = "kat"), doc = "```compile_fail,E0599")]
 #[cfg_attr(feature = "kat", doc = "```")]
 #[doc = "let pk = pqc_kem::XWingKeypair::from_seed(&[7u8; 32]).public_key();"]
