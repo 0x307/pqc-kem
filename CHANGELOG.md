@@ -7,11 +7,14 @@ adheres to the breaking-change and deprecation rules in
 [`STABILITY.md`](./STABILITY.md) rather than strict SemVer prior to `1.0.0` — see that
 document for what counts as breaking inside `0.x`.
 
-## [0.4.0] - Unreleased
+## [0.4.0] - 2026-12-10
 
 - **Breaking:** X25519 hybrid and its SHA-2 dependencies are no longer default features; enable `hybrid`.
 - Secret types are redacted in debug output and temporaries are zeroized.
 - Added SP 800-227 release checks.
+- **Breaking:** the public `bytes` fields on secret types are gone; use `as_bytes()` or `into_zeroizing_bytes()`.
+  `as_32_bytes()` now returns a reference.
+- The hybrid v1 limitation in `SECURITY.md` is not fixed in this release.
 
 ## [0.3.3] - 2026-12-03
 

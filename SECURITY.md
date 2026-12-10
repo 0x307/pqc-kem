@@ -23,7 +23,7 @@ This project ships `0.x`. Security fixes land on the latest published minor vers
 ## Known limitation: hybrid v1 does not bind its ciphertext
 
 **Affects every release with hybrid profile v1 (`HybridKemKeypair`, `X25519+ML-KEM-768`), the
-default KEM. Found 2026-12-03 in an internal review. Not fixed in 0.3.x; documented here and
+default KEM through 0.3.x and opt-in from 0.4.0. Found 2026-12-03 in an internal review. Not fixed in 0.3.x; documented here and
 tested in [`tests/hybrid_v1_encoding.rs`](tests/hybrid_v1_encoding.rs).**
 
 Profile v1 derives its key as `HKDF-SHA256(x25519_ss || mlkem_ss, info = "pqc-kem-hybrid-v1")`.
@@ -48,7 +48,7 @@ unaffected.
   that differ by a small-order component should also give the same X25519 secret under a
   clamped scalar (not tested here).
 - **The fix** is a new hybrid profile that hashes the ciphertexts and keys in, which changes the
-  wire format. It is planned for 0.4, not 0.3.x.
+  wire format. It is not in 0.4.0; it will come in a later release.
 
 ## Dependency scanning
 
