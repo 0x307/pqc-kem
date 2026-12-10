@@ -9,7 +9,7 @@
 //!   - [`fips203::MlKem512Keypair`] — Security Level 1
 //!   - [`fips203::MlKem768Keypair`] — Security Level 3 (recommended)
 //!   - [`fips203::MlKem1024Keypair`] — Security Level 5
-//!   - [`fips203::HybridKemKeypair`] — X25519 + ML-KEM-768 hybrid (primary construction)
+//!   - `fips203::HybridKemKeypair` — X25519 + ML-KEM-768 hybrid (feature `hybrid`, not on by default)
 //!
 //! - **HQC** (NIST 2025) — Code-based alternative, gated behind `hqc` feature.
 //!   Real implementation via `liboqs` (native targets only, not WASM).
