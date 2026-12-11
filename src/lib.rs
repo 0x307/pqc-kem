@@ -116,6 +116,12 @@ pub mod hqc;
 #[cfg(feature = "aead-wrap")]
 pub mod aead_wrap;
 
+/// 100% pure-Keccak (SHAKE-256 SP 800-227 KDF + `ML-KEM-1024` + `XChaCha20-Poly1305`)
+/// single-shot and multi-recipient DEK envelope sealing with zero SHA-2 or classical crypto.
+/// Gated behind `pure-aead-wrap` (also enabled by `aead-wrap`).
+#[cfg(feature = "pure-aead-wrap")]
+pub mod pure_aead_wrap;
+
 // Doctest-only: proves a default build can't reach the `kat` entry points.
 #[cfg(doctest)]
 mod kat_gate_doctests;
@@ -124,28 +130,15 @@ mod kat_gate_doctests;
 
 pub use error::{KemError, KemResult};
 pub use types::{
-    HybridKemCiphertext,
-    HybridProfile,
-    HybridPublicKey,
-    KemAlgorithm,
-    KemCiphertext,
-    KemPublicKey,
-    KemSecretKey,
-    SharedSecret,
+    HybridKemCiphertext, HybridProfile, HybridPublicKey, KemAlgorithm, KemCiphertext, KemPublicKey,
+    KemSecretKey, SharedSecret,
 };
 
 // Primary recommended types — re-exported at crate root for convenience
-pub use fips203::{
-    MlKem512Keypair,
-    MlKem768Keypair,
-    MlKem1024Keypair,
-};
+pub use fips203::{MlKem1024Keypair, MlKem512Keypair, MlKem768Keypair};
 
 #[cfg(feature = "hybrid")]
-pub use fips203::{
-    HybridKemKeypair,
-    XWingKeypair,
-};
+pub use fips203::{HybridKemKeypair, XWingKeypair};
 
 // ── Version ───────────────────────────────────────────────────────────────────
 
