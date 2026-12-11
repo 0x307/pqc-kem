@@ -178,12 +178,16 @@ hqc = ["dep:oqs"]
 # `x25519-dalek`'s existing public API); no_std/alloc-compatible.
 kat = []
 
+# pure-aead-wrap: 100% pure-Keccak (SHAKE-256 SP 800-227 KDF + ML-KEM-1024 + XChaCha20-Poly1305)
+# single-shot and multi-recipient DEK envelope sealing with ZERO SHA-2 or classical dependencies.
+pure-aead-wrap = ["dep:chacha20poly1305"]
+
 # aead-wrap: KEM shared secret -> HKDF-SHA256 -> XChaCha20-Poly1305 or
 # ChaCha20-Poly1305, as seal/open functions (ML-KEM-768, hybrid v1, X-Wing) and a
 # public derive_aead_key, plus seal_with_key/open_with_key (XChaCha20-Poly1305
 # under a caller's 32-byte key, no header).
 # Non-default and additive; no_std-compatible. See src/aead_wrap.rs.
-aead-wrap = ["dep:chacha20poly1305", "dep:hkdf", "dep:sha2"]
+aead-wrap = ["pure-aead-wrap", "dep:hkdf", "dep:sha2"]
 
 # CRA-1: this crate is deliberately rlib-only now (see [lib] crate-type
 # above and src/lib.rs) -- a pure Rust/no_std library meant to be imported
@@ -285,6 +289,10 @@ required-features = ["hqc"]
 [[test]]
 name = "aead_wrap_tests"
 required-features = ["aead-wrap", "hybrid"]
+
+[[test]]
+name = "pure_aead_wrap_tests"
+required-features = ["pure-aead-wrap"]
 
 # No `required-features` on the bench: a default `cargo bench` measures every
 # construction the crate ships by default -- ML-KEM and both hybrid profiles --
