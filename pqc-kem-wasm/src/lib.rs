@@ -49,6 +49,12 @@ static ALLOC: dlmalloc::GlobalDlmalloc = dlmalloc::GlobalDlmalloc;
 #[cfg(not(feature = "std"))]
 #[panic_handler]
 fn panic(_info: &core::panic::PanicInfo) -> ! {
+    // Trap instead of spinning: `loop {}` hung the host's JS thread on any
+    // panic (an RNG failure, an `.unwrap()`, OOM). The `unreachable`
+    // instruction surfaces as a `RuntimeError` the caller can catch.
+    #[cfg(target_arch = "wasm32")]
+    core::arch::wasm32::unreachable();
+    #[cfg(not(target_arch = "wasm32"))]
     loop {}
 }
 

@@ -9,7 +9,9 @@ cargo-fuzz = true
 
 [dependencies]
 libfuzzer-sys = "0.4"
-pqc-kem = { path = "..", features = ["aead-wrap"] }
+# `hybrid` too: aead_open_hybrid, aead_open_xwing, hybrid_decapsulate and
+# xwing_decapsulate need it, and it left the defaults in 0.4.0.
+pqc-kem = { path = "..", features = ["aead-wrap", "hybrid"] }
 
 # Not part of the root crate's workspace, and never published.
 [workspace]
