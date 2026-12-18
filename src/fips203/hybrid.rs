@@ -240,6 +240,15 @@ impl HybridKemKeypair {
     /// ephemeral key is a low-order point (the X25519 shared secret would be
     /// all zeros).
     pub fn decapsulate(&self, ciphertext: &HybridKemCiphertext) -> KemResult<SharedSecret> {
+        // ── Step 0: Check the algorithm tag, as the ML-KEM decapsulators do ──
+        if ciphertext.algorithm != KemAlgorithm::HybridX25519MlKem768.as_str() {
+            return Err(KemError::InvalidCiphertext(format!(
+                "expected {} ciphertext, got {:?}",
+                KemAlgorithm::HybridX25519MlKem768.as_str(),
+                ciphertext.algorithm
+            )));
+        }
+
         // ── Step 1: Decode wire types ─────────────────────────────────────────
         let x25519_eph_bytes = ciphertext.x25519_bytes()?;
         let x25519_eph_arr: &[u8; 32] = x25519_eph_bytes.as_slice().try_into()

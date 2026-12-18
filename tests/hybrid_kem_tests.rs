@@ -487,3 +487,29 @@ fn normal_keypairs_still_round_trip_after_low_order_check() {
         assert_eq!(recipient.decapsulate(&rebuilt).expect("decapsulate").as_bytes(), sender_ss.as_bytes());
     }
 }
+
+// ── Algorithm tag ────────────────────────────────────────────────────────────
+
+/// A ciphertext whose `algorithm` tag names another scheme is refused, the
+/// way the ML-KEM decapsulators refuse a mismatched tag. The untouched
+/// ciphertext still decapsulates (positive control).
+#[test]
+fn hybrid_kem_decapsulate_rejects_wrong_algorithm_tag() {
+    let recipient = HybridKemKeypair::generate(&mut OsRng).expect("keygen failed");
+    let (ct, ss) = HybridKemKeypair::encapsulate(
+        &mut OsRng,
+        &recipient.x25519_public_bytes(),
+        &recipient.mlkem_public_bytes(),
+    )
+    .expect("encapsulate failed");
+
+    let ok = recipient.decapsulate(&ct).expect("untouched ciphertext must decapsulate");
+    assert_eq!(ok.as_bytes(), ss.as_bytes());
+
+    let mut relabelled = ct.clone();
+    relabelled.algorithm = "X-Wing".into();
+    assert!(
+        recipient.decapsulate(&relabelled).is_err(),
+        "a ciphertext tagged for another algorithm must be refused"
+    );
+}
