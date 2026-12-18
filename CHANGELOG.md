@@ -7,6 +7,22 @@ adheres to the breaking-change and deprecation rules in
 [`STABILITY.md`](./STABILITY.md) rather than strict SemVer prior to `1.0.0` — see that
 document for what counts as breaking inside `0.x`.
 
+## [0.4.2] - 2026-12-18
+
+### Security
+
+- `HybridKemKeypair::decapsulate` now checks `ciphertext.algorithm` and refuses a ciphertext
+  tagged for another algorithm, as the ML-KEM decapsulators already did. Ciphertexts built
+  by this crate always carry the right tag, so no correct caller is affected.
+
+### Fixed
+
+- `pqc-kem-wasm` (built from this repository, not published): the `no_std` panic handler
+  spun in `loop {}`, hanging the host JavaScript thread on any panic. It now executes the
+  wasm `unreachable` instruction, which the caller sees as a `RuntimeError`.
+- The fuzz crate enables `hybrid`; four targets had not compiled since `hybrid` left the
+  defaults in 0.4.0.
+
 ## [0.4.1] - 2026-12-17
 
 - Documentation and metadata refresh: README banner and links (0x307.com/crates). No API or code change.
