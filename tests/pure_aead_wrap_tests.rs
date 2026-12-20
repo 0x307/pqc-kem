@@ -38,19 +38,19 @@ fn pure_ml_kem_1024_single_and_multi_recipient_roundtrip() {
         &dek,
         &[("owner", &owner_pk), ("regulator", &reg_pk)],
         b"audit-dek-v1",
-        b"chain-aad",
+        b"test-aad",
     )
     .unwrap();
     assert_eq!(boxes.len(), 2);
     assert_eq!(
-        *unwrap_dek_ml_kem_1024_multi(&owner, &boxes, b"audit-dek-v1", b"chain-aad").unwrap(),
+        *unwrap_dek_ml_kem_1024_multi(&owner, &boxes, b"audit-dek-v1", b"test-aad").unwrap(),
         dek
     );
     assert_eq!(
-        *unwrap_dek_ml_kem_1024_multi(&regulator, &boxes, b"audit-dek-v1", b"chain-aad").unwrap(),
+        *unwrap_dek_ml_kem_1024_multi(&regulator, &boxes, b"audit-dek-v1", b"test-aad").unwrap(),
         dek
     );
-    assert!(unwrap_dek_ml_kem_1024_multi(&attacker, &boxes, b"audit-dek-v1", b"chain-aad").is_err());
+    assert!(unwrap_dek_ml_kem_1024_multi(&attacker, &boxes, b"audit-dek-v1", b"test-aad").is_err());
 
     // 3. Symmetric pure key sealing helper
     let sealed_key = seal_with_key_pure(&dek, b"custody-aad", b"secret-seed-bytes", &mut OsRng);

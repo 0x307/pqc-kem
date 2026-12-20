@@ -130,15 +130,28 @@ mod kat_gate_doctests;
 
 pub use error::{KemError, KemResult};
 pub use types::{
-    HybridKemCiphertext, HybridProfile, HybridPublicKey, KemAlgorithm, KemCiphertext, KemPublicKey,
-    KemSecretKey, SharedSecret,
+    HybridKemCiphertext,
+    HybridProfile,
+    HybridPublicKey,
+    KemAlgorithm,
+    KemCiphertext,
+    KemPublicKey,
+    KemSecretKey,
+    SharedSecret,
 };
 
 // Primary recommended types — re-exported at crate root for convenience
-pub use fips203::{MlKem1024Keypair, MlKem512Keypair, MlKem768Keypair};
+pub use fips203::{
+    MlKem512Keypair,
+    MlKem768Keypair,
+    MlKem1024Keypair,
+};
 
 #[cfg(feature = "hybrid")]
-pub use fips203::{HybridKemKeypair, XWingKeypair};
+pub use fips203::{
+    HybridKemKeypair,
+    XWingKeypair,
+};
 
 // ── Version ───────────────────────────────────────────────────────────────────
 
