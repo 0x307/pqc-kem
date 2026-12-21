@@ -7,6 +7,15 @@ adheres to the breaking-change and deprecation rules in
 [`STABILITY.md`](./STABILITY.md) rather than strict SemVer prior to `1.0.0` — see that
 document for what counts as breaking inside `0.x`.
 
+## [0.4.3] - 2026-12-21
+
+### Added
+
+- `pure-aead-wrap` feature: a pure-Keccak ML-KEM-1024 data-key wrap. A SHAKE-256 (SP 800-227) KDF
+  derives an XChaCha20-Poly1305 key from the shared secret, with multi-recipient wrapping
+  (`wrap_dek_ml_kem_1024_multi` / `unwrap_dek_ml_kem_1024_multi`) and single-recipient
+  `seal_ml_kem_1024` / `open_ml_kem_1024`. Opt-in; nothing changes unless the feature is enabled.
+
 ## [0.4.2] - 2026-12-18
 
 ### Security
