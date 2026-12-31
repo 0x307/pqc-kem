@@ -7,6 +7,14 @@ adheres to the breaking-change and deprecation rules in
 [`STABILITY.md`](./STABILITY.md) rather than strict SemVer prior to `1.0.0` — see that
 document for what counts as breaking inside `0.x`.
 
+## [0.4.4] - 2026-12-31
+
+### Added
+
+- `aes-keywrap` feature: wraps key material to an ML-KEM-1024 public key using a SHA3-512 KDF and AES-256-GCM (`wrap_key` / `unwrap_key`).
+- `keyfile` feature: passphrase-protected key files using Argon2id and AES-256-GCM (`seal_keyfile_argon2id` / `open_keyfile_argon2id`). The Argon2id settings are not stored in the file, so callers must open it with the same ones.
+- Both are opt-in; nothing changes unless a feature is enabled.
+
 ## [0.4.3] - 2026-12-21
 
 ### Added
