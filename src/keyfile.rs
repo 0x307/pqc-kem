@@ -3,7 +3,7 @@
 //! Centralizes encrypted keyfile sealing/opening inside `pqc-kem` so downstream applications
 //! never touch raw `aes-gcm` or `argon2` primitives when persisting post-quantum keypairs.
 //!
-//! Wire layout produced by [`seal_keyfile_argon2id`]:
+//! Wire layout produced by [`seal_keyfile_argon2id`](crate::keyfile::seal_keyfile_argon2id):
 //! `magic_prefix (caller-chosen) || salt (16 bytes) || nonce (12 bytes) || aes256gcm_ct_and_tag`
 
 extern crate alloc;
