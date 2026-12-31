@@ -122,6 +122,16 @@ pub mod aead_wrap;
 #[cfg(feature = "pure-aead-wrap")]
 pub mod pure_aead_wrap;
 
+/// CNSA 2.0-aligned `ML-KEM-1024` + `SHA3-512` KDF + `AES-256-GCM` key-wrap primitive.
+/// Gated behind `aes-keywrap`.
+#[cfg(feature = "aes-keywrap")]
+pub mod aes_keywrap;
+
+/// Passphrase-protected at-rest key/seed sealing (`Argon2id` + `AES-256-GCM`, zeroizing).
+/// Gated behind `keyfile`.
+#[cfg(feature = "keyfile")]
+pub mod keyfile;
+
 // Doctest-only: proves a default build can't reach the `kat` entry points.
 #[cfg(doctest)]
 mod kat_gate_doctests;
@@ -130,28 +140,15 @@ mod kat_gate_doctests;
 
 pub use error::{KemError, KemResult};
 pub use types::{
-    HybridKemCiphertext,
-    HybridProfile,
-    HybridPublicKey,
-    KemAlgorithm,
-    KemCiphertext,
-    KemPublicKey,
-    KemSecretKey,
-    SharedSecret,
+    HybridKemCiphertext, HybridProfile, HybridPublicKey, KemAlgorithm, KemCiphertext, KemPublicKey,
+    KemSecretKey, SharedSecret,
 };
 
 // Primary recommended types — re-exported at crate root for convenience
-pub use fips203::{
-    MlKem512Keypair,
-    MlKem768Keypair,
-    MlKem1024Keypair,
-};
+pub use fips203::{MlKem1024Keypair, MlKem512Keypair, MlKem768Keypair};
 
 #[cfg(feature = "hybrid")]
-pub use fips203::{
-    HybridKemKeypair,
-    XWingKeypair,
-};
+pub use fips203::{HybridKemKeypair, XWingKeypair};
 
 // ── Version ───────────────────────────────────────────────────────────────────
 
