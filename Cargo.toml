@@ -1,6 +1,6 @@
 [package]
 name        = "pqc-kem"
-version = "0.4.3"
+version     = "0.4.4"
 edition     = "2021"
 rust-version = "1.87"
 authors     = ["Kenneth Harper"]
@@ -93,6 +93,10 @@ digest = { version = "0.10", default-features = false }
 # into every build. `alloc` stays off; aead_wrap uses the in-place detached
 # API, which needs no allocator feature.
 chacha20poly1305 = { version = "0.10", default-features = false, optional = true }
+
+# Optional NIST CNSA 2.0 AES-256-GCM key-wrap (aes-keywrap feature) & Argon2id keyfile sealing (keyfile feature).
+aes-gcm = { version = "0.10", default-features = false, features = ["aes", "alloc"], optional = true }
+argon2  = { version = "0.5", default-features = false, features = ["alloc"], optional = true }
 
 # Encoding — no_std compatible
 base64ct = { version = "1", default-features = false, features = ["alloc"] }
@@ -188,6 +192,12 @@ pure-aead-wrap = ["dep:chacha20poly1305"]
 # under a caller's 32-byte key, no header).
 # Non-default and additive; no_std-compatible. See src/aead_wrap.rs.
 aead-wrap = ["pure-aead-wrap", "dep:hkdf", "dep:sha2"]
+
+# aes-keywrap: CNSA 2.0 aligned ML-KEM-1024 + SHA3-512 KDF + AES-256-GCM key-wrap helpers.
+aes-keywrap = ["ml-kem", "dep:aes-gcm"]
+
+# keyfile: passphrase-protected at-rest key/seed sealing (Argon2id + AES-256-GCM, zeroizing).
+keyfile = ["aes-keywrap", "dep:argon2"]
 
 # CRA-1: this crate is deliberately rlib-only now (see [lib] crate-type
 # above and src/lib.rs) -- a pure Rust/no_std library meant to be imported
